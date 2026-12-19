@@ -19,7 +19,7 @@ public class Catch {
  public string Shot;
  public string Kind {get;set;}
  public bool Approx {get;set;}
- public string Weight {get{return (Approx?"≈ ":"")+Grams;}}
+ public string Weight {get{return Grams+(Approx?"~":"");}}
  public int Grams;
  public decimal? Rate;
  public decimal? Paid;
@@ -136,6 +136,9 @@ partial class Fish {
   using(var icon=FishIcon())
   using(var menu=new System.Windows.Forms.ContextMenuStrip())
   using(var tray=new System.Windows.Forms.NotifyIcon()){
+   var label=menu.Items.Add("FishHUD   v"+Build.ToString(3));
+   label.Enabled=false;
+   label.Font=new Font(menu.Font.FontFamily,8f);
    menu.Items.Add("Журнал рыбалки",null,delegate{
     if(panel==null)Open(History());else panel.Activate();
    });
@@ -413,7 +416,9 @@ partial class Fish {
   try{
    bool first;
    using(var guard=new System.Threading.Mutex(true,test?"FishOverTest":"FishOverHUD",out first)){
-    if(!first)return 1;
+    if(!first&&!args.Contains("--updated"))return 1;
+    if(!first&&!guard.WaitOne(5000))return 1;
+    if(!test&&!args.Contains("--updated")&&CheckVersion(guard))return 0;
     CultureInfo.CurrentCulture=new CultureInfo("ru-RU");
     var app=new Application{ShutdownMode=ShutdownMode.OnExplicitShutdown};
     foreach(var line in File.ReadAllLines(Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"prices.csv"))){
@@ -446,7 +451,38 @@ partial class Fish {
      }
      if(args.Length>1 && args[1]=="--market"){
       File.WriteAllText("market.log","");
-      foreach(var pathArg in args.Skip(2))using(var b=new Bitmap(pathArg))File.AppendAllText("market.log","Count "+Market(b,true).Count+Environment.NewLine);
+      bool valid=true;
+      foreach(int height in new[]{1080,1440,2160}){
+       var seen=new HashSet<string>();
+       File.AppendAllText("market.log","height "+height+Environment.NewLine);
+       foreach(var pathArg in args.Skip(2))
+       using(var src=new Bitmap(pathArg))
+       using(var b=new Bitmap(src,height*16/9,height)){
+        var read=Market(b,true);
+        if(read==null)continue;
+        foreach(var pair in read){
+         if(prices[pair.Key]!=pair.Value){valid=false;File.AppendAllText("market.log","error "+pair.Key+" "+pair.Value+Environment.NewLine);}
+         seen.Add(pair.Key);
+        }
+       }
+       foreach(var item in prices.Where(x=>x.Value.HasValue&&!seen.Contains(x.Key))){valid=false;File.AppendAllText("market.log","error missing "+item.Key+Environment.NewLine);}
+       File.AppendAllText("market.log","total "+seen.Count+Environment.NewLine);
+      }
+      return valid?0:1;
+     }
+     if(args.Length>2&&(args[1]=="--hd"||args[1]=="--scaled"||args[1]=="--qhd"||args[1]=="--full")){
+      using(var src=new Bitmap(args[2]))
+      using(var b=args[1]=="--full"?new Bitmap(src):args[1]=="--qhd"?new Bitmap(src,2560,1440):args[1]=="--scaled"?new Bitmap(src,1920,1080):src.Clone(new Rectangle(960,530,1920,1080),System.Drawing.Imaging.PixelFormat.Format32bppArgb)){
+       var r=Locate(b);
+       File.WriteAllText("hd.log",r.ToString()+" "+b.GetPixel(960,330)+Environment.NewLine);
+       if(r.IsEmpty)return 1;
+       var result=ParseCard(b,r);
+       using(var g=Graphics.FromImage(b))g.FillRectangle(Brushes.Black,0,b.Height*85/100,b.Width,b.Height/6);
+       var chatResult=ParseCard(b,r);
+       File.AppendAllText("hd.log","chat "+(chatResult==null?"fail":chatResult.Weight)+Environment.NewLine);
+
+       File.AppendAllLines("hd.log",new[]{Field(b,r,40,40,465,80),Field(b,r,90,550,630,65),Field(b,r,115,192,365,51),result==null?"fail":result.Name+" "+result.Kind+" "+result.Weight});
+      }
       return 0;
      }
      if(args.Length>1)Probe(args[1]);
@@ -457,6 +493,12 @@ partial class Fish {
      if(Last.Duration(at.AddMinutes(119))!="01:01:00")throw new Exception("duration");
      Add(new Catch{At=at.AddMinutes(119)});
      if(trips.Count!=2)throw new Exception("split");
+     if(ChatWeight("выловил Альбула с весом 1634 грамма","Альбула",1600)!=1634||ChatWeight("выловил Альбула с весом 2513 грамм","Альбула",1600)!=0||ChatWeight("выловил Жерех с весом 1600 грамм","Альбула",1600)!=0)throw new Exception("chat");
+     if(ChatWeight("Альбула с весом 1597 грамм Альбула с весом 1603 грамм","Альбула",1600)!=1603||
+        ChatWeight("Альбула с весом 1597 грамм Альбула с весом 1634 грамм","Альбула",1600)!=1597)throw new Exception("chat order");
+     string digest;
+     string sha=Digest(new byte[]{1,2});
+     if(Newer((Build.Major+1)+".0.0.0 "+sha,out digest)==null||digest!=sha||Newer(Build+" "+sha,out digest)!=null||Newer("9.0.0 invalid",out digest)!=null)throw new Exception("update");
      var batch=new List<Catch>{new Catch{Grams=100,Rate=1},new Catch{Grams=100,Rate=2}};
      Distribute(batch,100);
      if(batch[0].Paid!=33.33m||batch.Sum(x=>x.Paid)!=100)throw new Exception("distribution");
@@ -526,6 +568,17 @@ partial class Fish {
   }catch(Exception e){if(test)File.WriteAllText("test-error.log",e.ToString());else MessageBox.Show(e.Message,"FishOver");return 1;}
  }
 }
+
+
+
+
+
+
+
+
+
+
+
 
 
 

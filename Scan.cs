@@ -15,11 +15,13 @@ partial class Fish {
   while(op.Status==Windows.Foundation.AsyncStatus.Started)System.Threading.Thread.Sleep(2);
   return op.GetResults();
  }
+
  static OcrEngine engine;
- static string Read(Bitmap image,Rectangle rect){
+ static string Read(Bitmap image,Rectangle rect,int zoom=0,bool ordered=false){
   if(engine==null)engine=OcrEngine.TryCreateFromLanguage(new Language("ru-RU"));
   if(engine==null)throw new Exception("Установите распознавание текста Windows для русского языка");
-  using(var crop=new Bitmap(rect.Width,rect.Height,PixelFormat.Format32bppArgb)){
+  int factor=zoom>0?zoom:Math.Max(1,(int)Math.Round(2160.0/image.Height));
+  using(var crop=new Bitmap(rect.Width*factor,rect.Height*factor,PixelFormat.Format32bppArgb)){
    using(var g=Graphics.FromImage(crop))g.DrawImage(image,new Rectangle(0,0,crop.Width,crop.Height),rect,GraphicsUnit.Pixel);
    using(var stream=new MemoryStream()){
     crop.Save(stream,ImageFormat.Bmp);stream.Position=0;
@@ -27,34 +29,46 @@ partial class Fish {
      var writer=new DataWriter(input);writer.WriteBytes(stream.ToArray()); Wait(writer.StoreAsync());writer.DetachStream();writer.Dispose();input.Seek(0);
      var decoder=Wait(BitmapDecoder.CreateAsync(input));
      using(var pixels=Wait(decoder.GetSoftwareBitmapAsync()))
-      return Wait(engine.RecognizeAsync(pixels)).Text;
+      {
+       var ocr=Wait(engine.RecognizeAsync(pixels));
+       if(!ordered)return ocr.Text;
+       return string.Join(" ",ocr.Lines.Where(l=>l.Words.Count>0).OrderBy(l=>l.Words[0].BoundingRect.Y).Select(l=>l.Text));
+      }
     }
    }
   }
  }
- static unsafe Rectangle Locate(Bitmap b){
+ static Rectangle Locate(Bitmap b){
+  var r=Locate(b,false);
+  return r.IsEmpty?Locate(b,true):r;
+ }
+ static bool Dark(int p,bool loose){
+  if(!loose)return (p&0xffffff)==0x121212;
+  return Math.Abs((p&255)-18)<=6&&Math.Abs(((p>>8)&255)-18)<=6&&Math.Abs(((p>>16)&255)-18)<=6;
+ }
+ static unsafe Rectangle Locate(Bitmap b,bool loose){
   var d=b.LockBits(new Rectangle(0,0,b.Width,b.Height),ImageLockMode.ReadOnly,PixelFormat.Format32bppArgb);
   try{
    for(int y=2;y<b.Height;y+=6){
     int* row=(int*)((byte*)d.Scan0+y*d.Stride);
     int start=0;
     for(int x=0;x<b.Width;x++){
-     if((row[x]&0xffffff)==0x121212)continue;
+     if(Dark(row[x],loose))continue;
      int width=x-start;
      if(width>b.Height*.19&&width<b.Height*.75){
       int cx=start+width/2,top=y;
-      while(top>0&&(*(int*)((byte*)d.Scan0+(top-1)*d.Stride+cx*4)&0xffffff)==0x121212)top--;
+      while(top>0&&Dark(*(int*)((byte*)d.Scan0+(top-1)*d.Stride+cx*4),loose))top--;
       if(top+width/22>=b.Height){start=x+1;continue;}
       int* edge=(int*)((byte*)d.Scan0+(top+width/22)*d.Stride);
       int left=cx,right=cx;
-      while(left>0&&(edge[left-1]&0xffffff)==0x121212)left--;
-      while(right<b.Width&&(edge[right]&0xffffff)==0x121212)right++;
+      while(left>0&&Dark(edge[left-1],loose))left--;
+      while(right<b.Width&&Dark(edge[right],loose))right++;
       if(right-left<width||right-left>width*1.08){start=x+1;continue;}
       width=right-left;
       int height=(int)Math.Round(width*971.0/858);
       if(y-top<width*.07&&top+height<=b.Height){
        int* bottom=(int*)((byte*)d.Scan0+(top+height-width/30)*d.Stride);
-       if((bottom[cx]&0xffffff)==0x121212&&(bottom[start+width/5]&0xffffff)==0x121212)
+       if(Dark(bottom[cx],loose)&&Dark(bottom[left+width/5],loose))
         return new Rectangle(left,top,width,height);
       }
      }
@@ -64,23 +78,29 @@ partial class Fish {
    return Rectangle.Empty;
   }finally{b.UnlockBits(d);}
  }
- static string Field(Bitmap b,Rectangle r,int x,int y,int w,int h){
+ static string Field(Bitmap b,Rectangle r,int x,int y,int w,int h,int zoom=0){
   double k=r.Width/858.0;
-  return Read(b,new Rectangle(r.X+(int)(x*k),r.Y+(int)(y*k),(int)(w*k),(int)(h*k)));
+  return Read(b,new Rectangle(r.X+(int)(x*k),r.Y+(int)(y*k),(int)(w*k),(int)(h*k)),zoom>0?zoom:k<.7?5:k<.9?2:1);
  }
 
  static string Clean(string s){return s.ToLowerInvariant().Replace('ё','е').Trim();}
  static Catch ParseCard(Bitmap b,Rectangle r){
   if(!Clean(Field(b,r,40,40,465,80)).Contains("поймали рыбу"))return null;
   var line=Clean(Field(b,r,90,550,630,65));
-  var m=Regex.Match(line,@"^(.+?)\s+(\d{1,4}(?:[.,]\d{1,3})?)$");
+  var m=Regex.Match(line,@"^(.+?)\s+(\d{1,4}[.,]\d{1,3})$");
+  if(!m.Success&&r.Width<700){
+   line=Clean(Field(b,r,90,550,630,65,3));
+   m=Regex.Match(line,@"^(.+?)\s+(\d{1,4}[.,]\d{1,3})$");
+  }
   if(!m.Success)return null;
   string name=prices.Keys.FirstOrDefault(x=>Clean(x)==m.Groups[1].Value);
   decimal kg;
   if(name==null||!Number(m.Groups[2].Value,out kg)||kg<=0||kg>9999)return null;
   string badge=Field(b,r,115,192,365,51);
   var label=Regex.Match(badge,@"[А-Яа-яЁё -]+?улов",RegexOptions.IgnoreCase);
+  if(!label.Success&&r.Width<700)label=Regex.Match(Field(b,r,115,187,190,65,2),@"[А-Яа-яЁё -]+?улов",RegexOptions.IgnoreCase);
   var kind=label.Success?label.Value.Trim():Regex.Replace(badge,@"[^А-Яа-яЁё -].*$","").Trim();
+  if(kind.Length>0)kind=char.ToUpper(kind[0])+kind.Substring(1);
   var c=new Catch{Name=name,Rate=prices[name],Kind=kind.Length>2?kind:"Не распознано",Grams=(int)(kg*1000),Approx=true};
   var note=Clean(Read(b,new Rectangle(b.Width*1530/3840,b.Height*1930/2160,b.Width*780/3840,b.Height*140/2160)));
   var exact=Regex.Match(note,@"выловить\s+"+Regex.Escape(Clean(name))+@"\s+весом\s+в\s+(\d{1,7})\s*грам");
@@ -88,12 +108,49 @@ partial class Fish {
   if(int.TryParse(exact.Groups[1].Value,out grams)&&grams>0&&Math.Abs(grams-c.Grams)<10){
    c.Grams=grams;c.Approx=false;
   }
+  if(c.Approx){
+   int scale=b.Height<=1500?2:1;
+   var region=new Rectangle(b.Width/100,b.Height*6/100,b.Width*35/100,b.Height*44/100);
+   using(var mask=ChatMask(b,region)){
+    string filtered=Read(mask,new Rectangle(0,0,mask.Width,mask.Height),scale,true);
+    int candidate=ChatWeight(filtered,name,c.Grams);
+    if(candidate==0)candidate=ChatWeight(Read(b,region,scale,true),name,c.Grams);
+    if(candidate>0){c.Grams=candidate;c.Approx=false;}
+   }
+   if(c.Approx&&c.Grams>=100)c.Grams=c.Grams/100*100;
+  }
   return c;
+ }
+ static unsafe Bitmap ChatMask(Bitmap b,Rectangle region){
+  var mask=b.Clone(region,PixelFormat.Format32bppArgb);
+  var data=mask.LockBits(new Rectangle(0,0,mask.Width,mask.Height),ImageLockMode.ReadWrite,PixelFormat.Format32bppArgb);
+  try{
+   for(int y=0;y<mask.Height;y++){
+    byte* p=(byte*)data.Scan0+y*data.Stride;
+    for(int x=0;x<mask.Width;x++,p+=4){
+     int blue=p[0],green=p[1],red=p[2];
+     int intensity=blue>red+5&&red>green+3&&blue>100?Math.Min(255,(blue-green)*6):0;
+     p[0]=p[1]=p[2]=(byte)intensity;p[3]=255;
+    }
+   }
+  }finally{mask.UnlockBits(data);}
+  return mask;
+ }
+ static int ChatWeight(string text,string name,int expected){
+  var line=Regex.Replace(Clean(text),@"\s+"," ");
+  string pattern=@"\b"+Regex.Escape(Clean(name))+@"\s+[сc]\s+весом\s+(\d{1,7})\s*грам";
+  int best=0,delta=50;
+  foreach(Match match in Regex.Matches(line,pattern)){
+   int value=int.Parse(match.Groups[1].Value);
+   int diff=Math.Abs(value-expected);
+   if(value>0&&diff<=delta){best=value;delta=diff;}
+  }
+  return best;
  }
  static void SaveShot(Bitmap frame,Rectangle card,string path){
   int w=frame.Width,h=frame.Height;
   if(card.IsEmpty)card=new Rectangle(w*38/100,h*26/100,w*24/100,h*47/100);
-  var chat=new Rectangle(w/100,h/80,w/5,h*42/100);
+  var chat=new Rectangle(w/100,h/80,w*35/100,h*50/100);
   using(var combined=new Bitmap(chat.Width+8+card.Width,Math.Max(chat.Height,card.Height))){
    using(var g=Graphics.FromImage(combined)){
     g.Clear(Color.FromArgb(18,18,18));
@@ -188,6 +245,12 @@ partial class Fish {
   }finally{busy=false;}
  }
 }
+
+
+
+
+
+
 
 
 

@@ -17,7 +17,7 @@ partial class Fish {
   }
   var lines=new List<int>();
   for(int y=px(670);y<px(1850);y++){
-   if(color(800,y)==0x111111&&color(800,y-1)==0x161616&&color(1480,y)==0x111111&&color(1480,y-1)==0x161616)lines.Add(y);
+   if(color(800,y)<=0x131313&&color(800,y-1)>0x131313&&color(800,y-3)==0x161616&&color(1480,y+2)==0x111111&&color(1480,y-3)==0x161616)lines.Add(y);
   }
   if(lines.Count==0)return null;
   int hash=1;
@@ -32,7 +32,11 @@ partial class Fish {
    for(int i=0;i<4;i++){
     int x=left+px(607+i*680);
     string name=Read(b,new Rectangle(x,y-px(380),px(520),px(60))).Trim();
-    if(name=="")name=Read(b,new Rectangle(x,y-px(380),px(185),px(60)));
+    if(!prices.Keys.Any(n=>Clean(n)==Clean(name))){
+     var small=new Rectangle(x,y-px(380),px(185),px(60));
+     name=Read(b,small);
+     if(!prices.Keys.Any(n=>Clean(n)==Clean(name)))name=Read(b,small,3);
+    }
     string price=Read(b,new Rectangle(x,y+px(34),px(165),px(73)));
     if(!price.StartsWith("$"))price=Read(b,new Rectangle(x+px(35),y+px(39),px(110),px(62)));
     if(test)File.AppendAllText("market.log",name+" | "+price+Environment.NewLine);
@@ -89,3 +93,5 @@ partial class Fish {
   }
  }
 }
+
+

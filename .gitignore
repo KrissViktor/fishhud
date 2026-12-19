@@ -1,0 +1,7 @@
+*.jpg
+*.log
+FishOver*.exe
+FishHUD-v*.zip
+/FishHUD.exe
+*.bak
+*.tmp
