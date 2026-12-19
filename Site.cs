@@ -16,6 +16,7 @@ class Activity {
  public decimal pay,quantity;
  public int seconds;
  [ScriptIgnore] public string file;
+ public bool? hasPhoto;
 }
 partial class Overlay {
  internal bool solo;
@@ -71,10 +72,29 @@ partial class Fish {
    string who=nickname,job=Modes[mode];
    bool shots=pictures;
    string ticket=await Task.Run(delegate{
+    if(shots)foreach(var row in data){
+     row.hasPhoto=false;
+     if(!File.Exists(row.file))continue;
+     try{
+      var length=new FileInfo(row.file).Length;
+      row.hasPhoto=length>0&&length<=3000000;
+     }catch(IOException){}catch(UnauthorizedAccessException){}
+    }
     string reply=Send("/sync",new {who,job,shots,open,data,staticId});
     var result=json.Deserialize<Dictionary<string,object>>(reply);
-    if(shots)foreach(var row in data.Where(a=>a.id==(string)result["need"]&&File.Exists(a.file))){
-     if(new FileInfo(row.file).Length<=3000000)Send("/image",new {id=row.id,bytes=Convert.ToBase64String(File.ReadAllBytes(row.file))});
+    if(shots&&!open){
+     var ids=result.ContainsKey("pending")?((System.Collections.IEnumerable)result["pending"]).Cast<string>():new[]{(string)result["need"]};
+     var timer=Stopwatch.StartNew();
+     foreach(var id in ids.Take(8)){
+      if(timer.ElapsedMilliseconds>=5000)break;
+      var row=data.FirstOrDefault(a=>a.id==id&&a.hasPhoto==true);
+      if(row==null)continue;
+      try{
+       var bytes=File.ReadAllBytes(row.file);
+       if(bytes.Length>0&&bytes.Length<=3000000&&(bytes[0]==255||bytes[0]==137))
+        Send("/image",new {id=row.id,bytes=Convert.ToBase64String(bytes)});
+      }catch(IOException){}catch(UnauthorizedAccessException){}
+     }
     }
     return (string)result["ticket"];
    });
