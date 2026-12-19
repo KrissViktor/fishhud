@@ -140,29 +140,35 @@ partial class Fish {
   finally{clearing=false;}
  }
  [DllImport("user32.dll")] static extern bool UnregisterHotKey(IntPtr h,int id);
+ static Action checkUpdates;
  static int RunTray(Application app,System.Threading.Mutex guard){
   using(var icon=FishIcon())
   using(var menu=new System.Windows.Forms.ContextMenuStrip())
   using(var tray=new System.Windows.Forms.NotifyIcon()){
-   SetupModes(menu);
+   var modes=new System.Windows.Forms.ToolStripMenuItem("Режим");
+   var logs=new System.Windows.Forms.ToolStripMenuItem("Журналы");
+   var actions=new System.Windows.Forms.ToolStripMenuItem("Действия");
+   menu.Items.AddRange(new System.Windows.Forms.ToolStripItem[]{modes,logs,actions});
+   SetupModes(menu,modes,logs,actions);
+   menu.Items.Add(new System.Windows.Forms.ToolStripSeparator());
    menu.Items.Add("Настройки",null,delegate{if(panel==null)Open(Settings());else panel.Activate();});
-   menu.Items.Add("Проверить обновления",null,async delegate{
+   checkUpdates=async delegate{
     if(clearing)return;
     clearing=true;
     try{
      while(busy)await System.Threading.Tasks.Task.Delay(50);
      if(CheckVersion(guard,true))app.Shutdown();
     }finally{clearing=false;}
-   });
+   };
    SiteMenu(menu);
    var label=menu.Items.Add("FishHUD   v"+Build.ToString(3));
    label.Enabled=false;
    label.Font=new Font(menu.Font.FontFamily,8f);
-   menu.Items.Add("Журнал рыбалки",null,delegate{
+   logs.DropDownItems.Add("Журнал рыбалки",null,delegate{
     if(panel==null)Open(History());else panel.Activate();
    });
-   menu.Items.Add("Обновить цены",null,delegate{requested=true;hidden=false;Switch(mode);});
-   var finish=menu.Items.Add("Завершить сессию",null,delegate{
+   actions.DropDownItems.Add("Обновить цены",null,delegate{requested=true;hidden=false;Switch(mode);});
+   var finish=actions.DropDownItems.Add("Завершить рыбалку",null,delegate{
     if(!Last.Live(DateTime.UtcNow))return;
     var last=Last.Last();
     last.EndsSession=true;
@@ -171,7 +177,6 @@ partial class Fish {
     Refresh();
    });
    menu.Opening+=delegate{finish.Enabled=Last.Live(DateTime.UtcNow);};
-   menu.Items.Add("Очистить историю рыбалки…",null,delegate{ClearHistory();});
    menu.Items.Add(new System.Windows.Forms.ToolStripSeparator());
    menu.Items.Add("Выход",null,delegate{app.Shutdown();});
    tray.Text="FishHUD • Рыбалка и транспорт";
@@ -524,7 +529,7 @@ partial class Fish {
      int writes=0;
      foreach(var t in new[]{priorTrip,liveTrip})Reprice(t,changes,c=>writes++);
      if(writes!=1||priorTrip[0].Value!=1000||liveTrip.Sum(c=>c.Value)!=1400||liveTrip[0].Paid!=900)throw new Exception("session prices");
-     Settings();
+     TestPreferences();Settings();
      if(args.Length==3&&args[1]=="--sync-test")return TestSync(args[2]);
      if(args.Length>2&&args[1]=="--switch")return ModeTest(args[2]);
      if(args.Length>2&&args[1]=="--reports")return Overlay.TestReports(args[2]);

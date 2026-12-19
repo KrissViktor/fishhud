@@ -27,19 +27,53 @@ partial class Fish {
   manual=name;staticId=id;RebuildProfile();
  }
  static Window Settings(){
-  var w=Layer(@"<TextBlock FontSize='22' FontWeight='SemiBold'>Настройки профиля</TextBlock>
+  var w=Layer(@"<ScrollViewer Name='scroll' VerticalScrollBarVisibility='Auto'><StackPanel>
+<TextBlock FontSize='22' FontWeight='SemiBold'>Настройки FishHUD</TextBlock>
 <TextBlock Margin='0,16,0,6'>Игровой ник</TextBlock><TextBox Name='nick' MaxLength='40'/>
 <TextBlock Foreground='#B3CCD7' TextWrapping='Wrap' Margin='0,5,0,15'>Оставьте поле пустым для определения по трём поимкам.</TextBlock>
 <TextBlock>Статик персонажа</TextBlock><TextBlock Name='player' FontSize='20' Foreground='#88EAD6'/>
 <TextBlock Name='pricesInfo' Margin='0,10,0,16' TextWrapping='Wrap'/>
-<Button Name='ok' IsDefault='True'>Сохранить</Button>",395,false);
+<TextBlock Name='siteInfo' TextWrapping='Wrap' Foreground='#88EAD6'/>
+<CheckBox Name='sync' Margin='0,10,0,6' Foreground='White'>Синхронизировать профиль и историю работ</CheckBox>
+<CheckBox Name='shots' Margin='0,0,0,6' Foreground='White'>Отправлять снимки, включая чат</CheckBox>
+<TextBlock TextWrapping='Wrap' Foreground='#B3CCD7' Margin='0,0,0,16'>Данные видны другим владельцам. Если отключить только снимки, следующая синхронизация удалит их с сайта. Общие цены обновляются отдельно.</TextBlock>
+<Button Name='ok' IsDefault='True'>Сохранить</Button>
+<Button Name='update' Margin='0,12,0,0' Background='#254556' Foreground='White'/>
+<Button Name='clear' Margin='0,6,0,0' Background='#254556' Foreground='#FFBDBD'>Очистить историю рыбалки…</Button>
+</StackPanel></ScrollViewer>",445,false);
+  Get<ScrollViewer>(w,"scroll").MaxHeight=Math.Max(200,SystemParameters.WorkArea.Height-80);
+  bool ready=!string.IsNullOrEmpty(key);
+  var sync=Get<CheckBox>(w,"sync");var shots=Get<CheckBox>(w,"shots");
+  sync.IsEnabled=ready;sync.IsChecked=enabled;
+  shots.IsEnabled=enabled;shots.IsChecked=pictures;
+  sync.Click+=delegate{shots.IsEnabled=sync.IsChecked==true;};
+  Action refresh=delegate{
+   Get<TextBlock>(w,"siteInfo").Text=ready?url+" · "+status:"Для подключения нужен ключ в "+Config;
+   Get<TextBlock>(w,"player").Text=staticId==""?"Ожидание номера в игре":"#"+staticId;
+   Get<TextBlock>(w,"pricesInfo").Text=priceState;
+  };
+  var timer=new DispatcherTimer{Interval=TimeSpan.FromSeconds(1)};
+  timer.Tick+=delegate{refresh();};
+  w.Loaded+=delegate{timer.Start();};
+  w.Closed+=delegate{timer.Stop();};
+  refresh();
+  var update=Get<Button>(w,"update");
+  update.Content="Проверить обновления · v"+Build.ToString(3);
+  update.Click+=delegate{w.Close();if(checkUpdates!=null)checkUpdates();};
+  Get<Button>(w,"clear").Click+=delegate{ClearHistory();};
   var field=Get<TextBox>(w,"nick");field.Text=manual;
-  Get<TextBlock>(w,"player").Text=staticId==""?"Ожидание номера в игре":"#"+staticId;
-  Get<TextBlock>(w,"pricesInfo").Text=priceState;
   Get<Button>(w,"ok").Click+=async delegate{
    var name=field.Text.Trim();
    if(name!=""&&!Regex.IsMatch(name,@"^[\p{L}0-9_ .'-]{2,40}$")){MessageBox.Show(w,"Проверьте ник");return;}
-   StoreProfile(name,staticId);w.Close();if(enabled)await Sync(false);
+   try{
+    StoreProfile(name,staticId);
+    if(ready){
+     bool stop=enabled&&sync.IsChecked!=true;
+     SaveSync(sync.IsChecked==true,shots.IsChecked==true);
+     w.Close();await ApplySync(stop);
+    }else w.Close();
+   }catch(Exception ex){MessageBox.Show("Не удалось сохранить настройки. "+ex.Message);}
+
   };
   return w;
  }

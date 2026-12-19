@@ -141,19 +141,18 @@ partial class Fish {
   if(hidden||mode!=0){hud.Hide();toast.Hide();}else hud.Show();
   if(hidden||mode==0)driver.Hide();else{driver.SetMode(mode==1);driver.Show();}
  }
- static void SetupModes(ContextMenuStrip menu){
+ static void SetupModes(ContextMenuStrip menu,ToolStripMenuItem modes,ToolStripMenuItem logs,ToolStripMenuItem actions){
   var items=new ToolStripMenuItem[3];
   for(int i=0;i<3;i++){
    int target=i;
    items[i]=new ToolStripMenuItem(Modes[i]);
    items[i].Click+=delegate{hidden=false;Switch(target);};
-   menu.Items.Add(items[i]);
+   modes.DropDownItems.Add(items[i]);
   }
-  menu.Opening+=delegate{for(int j=0;j<3;j++)items[j].Checked=mode==j;};
-  menu.Items.Add(new ToolStripSeparator());
-  menu.Items.Add("Таблица машин",null,delegate{driver.GarageTable();});
-  menu.Items.Add("Сессии рейсов",null,delegate{driver.History();});
-  menu.Items.Add("Завершить рейсы",null,delegate{driver.ResetTrips();});
+  menu.Opening+=delegate{modes.Text="Режим · "+Modes[mode];for(int j=0;j<3;j++)items[j].Checked=mode==j;};
+  logs.DropDownItems.Add("Таблица машин",null,delegate{driver.GarageTable();});
+  logs.DropDownItems.Add("Сессии рейсов",null,delegate{driver.History();});
+  actions.DropDownItems.Add("Завершить рейсы",null,delegate{driver.ResetTrips();});
  }
 }
 

@@ -46,7 +46,8 @@ partial class Overlay {
 partial class Fish {
  static bool directSite;
  static string url,key,status="Отключено";
- static bool enabled,pictures,sending;
+ static volatile bool enabled,pictures;
+ static bool sending;
  static string Config {get{return Path.Combine(folder,"site.txt");}}
  static readonly JavaScriptSerializer json=new JavaScriptSerializer{MaxJsonLength=8000000};
  static string Send(string endpoint,object payload){
@@ -89,7 +90,7 @@ partial class Fish {
      var ids=result.ContainsKey("pending")?((System.Collections.IEnumerable)result["pending"]).Cast<string>():new[]{(string)result["need"]};
      var timer=Stopwatch.StartNew();
      foreach(var id in ids.Take(8)){
-      if(timer.ElapsedMilliseconds>=5000)break;
+      if(!enabled||!pictures||timer.ElapsedMilliseconds>=5000)break;
       var row=data.FirstOrDefault(a=>a.id==id&&a.hasPhoto==true);
       if(row==null)continue;
       try{
@@ -101,7 +102,7 @@ partial class Fish {
     }
     return (string)result["ticket"];
    });
-   status="Подключено";
+   status=enabled?"Подключено":"Отключено";
    if(open&&enabled&&Regex.IsMatch(ticket,"^[a-f0-9]{64}$"))Process.Start(new ProcessStartInfo(url+"/#"+ticket){UseShellExecute=true});
   }catch(Exception ex){
    var web=ex as WebException;
@@ -133,33 +134,58 @@ partial class Fish {
    url=endpoint.GetLeftPart(UriPartial.Authority);key=lines[1];
    directSite=lines.Length>2&&lines[2].Trim()=="direct";
  }
- static void SiteMenu(ContextMenuStrip menu){
-  var site=new ToolStripMenuItem("Сайт");
-  menu.Items.Add(site);
-  var nick=site.DropDownItems.Add("");nick.Enabled=false;
-  var state=site.DropDownItems.Add("");state.Enabled=false;
-  var enable=new ToolStripMenuItem("Синхронизация");
-  var shots=new ToolStripMenuItem("Передавать снимки");
-  site.DropDownItems.Add(enable);site.DropDownItems.Add(shots);
-  var visit=site.DropDownItems.Add("Открыть сайт",null,async delegate{await Sync(true);});
-  enable.Click+=async delegate{
-   if(enabled){
-    enabled=pictures=false;status="Отключено";
-    try{await Task.Run(()=>Send("/offline",new {}));}catch(WebException){}
-    return;
+ static string Preferences {get{return Path.Combine(folder,"sync.txt");}}
+ static bool RestoreSync(){
+  enabled=pictures=false;
+  if(!File.Exists(Preferences))return false;
+  var lines=File.ReadAllLines(Preferences);
+  if(lines.Length!=3||lines[0]!=url)return false;
+  pictures=lines[2]=="on";enabled=lines[1]=="on";
+  status=enabled?"Подключение…":"Отключено";
+  return true;
+ }
+ static void SaveSync(bool on,bool shots){
+  File.WriteAllLines(Preferences+".tmp",new[]{url,on?"on":"off",shots?"on":"off"});
+  if(File.Exists(Preferences))File.Replace(Preferences+".tmp",Preferences,null);
+  else File.Move(Preferences+".tmp",Preferences);
+  pictures=shots;enabled=on;
+  status=enabled?"Подключение…":"Отключено";
+ }
+ static void TestPreferences(){
+  var original=folder;
+  folder=Path.Combine(Path.GetTempPath(),Guid.NewGuid().ToString("N"));
+  Directory.CreateDirectory(folder);
+  try{
+   url="https://example.test";
+   if(RestoreSync())throw new Exception("first launch");
+   foreach(bool on in new[]{true,false})foreach(bool shots in new[]{true,false}){
+    SaveSync(on,shots);
+    if(!RestoreSync()||enabled!=on||pictures!=shots)throw new Exception("sync settings");
    }
-   try{LoadSite();}catch(Exception){System.Windows.MessageBox.Show("Нужен файл владельца "+Config+" с адресом сайта и ключом.");return;}
-   if(System.Windows.MessageBox.Show("Передать на "+url+" ник, режим и историю рыбалки, рейсов и вождения? Их увидят другие владельцы. Снимки включаются отдельно.","FishHUD",MessageBoxButton.YesNo)!=MessageBoxResult.Yes)return;
-   enabled=true;await Sync(false);
-  };
-  shots.Click+=delegate{
-   pictures=!pictures&&System.Windows.MessageBox.Show("Опубликовать для других владельцев все снимки, включая чат и имена игроков?","FishHUD",MessageBoxButton.YesNo)==MessageBoxResult.Yes;
-  };
-  site.DropDownOpening+=delegate{
-   nick.Text=(nickname==""?"Ник · нужны 3 совпадения":nickname)+(staticId==""?"":" #"+staticId);
-   state.Text=status;enable.Checked=enabled;shots.Checked=pictures;
-   enable.Enabled=!sending;shots.Enabled=visit.Enabled=enabled&&!sending;
-  };
+   url="https://other.test";
+   if(RestoreSync()||enabled||pictures)throw new Exception("site changed");
+  }finally{File.Delete(Preferences);Directory.Delete(folder);folder=original;url=null;}
+ }
+ static async Task ApplySync(bool stop){
+  while(sending)await Task.Delay(100);
+  if(enabled)await Sync(false);
+  else if(stop){
+   status="Отключено";
+   try{await Task.Run(()=>Send("/offline",new {}));}catch(WebException){}
+  }
+ }
+ static void SiteMenu(ContextMenuStrip menu){
+  var visit=menu.Items.Add("Открыть сайт",null,async delegate{await Sync(true);});
+  menu.Opening+=delegate{visit.Enabled=enabled&&!sending;};
+  if(!string.IsNullOrEmpty(key)){
+   try{
+    if(!RestoreSync()){
+     var answer=System.Windows.MessageBox.Show("Включить синхронизацию с "+url+"?\n\nДругие владельцы оверлея увидят ваш ник, статик, режим, историю работ и выплат, а также все сохранённые и новые снимки, включая чат и имена игроков.\n\nДа — включить синхронизацию и снимки.\nНет — оставить их выключенными.\n\nВыбор сохранится. Изменить его можно в настройках через трей.","FishHUD · Первое подключение",MessageBoxButton.YesNo,MessageBoxImage.Information,MessageBoxResult.Yes);
+     SaveSync(answer==MessageBoxResult.Yes,answer==MessageBoxResult.Yes);
+    }
+    if(enabled)System.Windows.Application.Current.Dispatcher.BeginInvoke(new Action(async delegate{await Sync(false);}));
+   }catch(Exception ex){enabled=pictures=false;System.Windows.MessageBox.Show("Не удалось загрузить настройки синхронизации. "+ex.Message);}
+  }
   var pulse=new System.Windows.Threading.DispatcherTimer{Interval=TimeSpan.FromSeconds(10)};
   pulse.Tick+=async delegate{await Sync(false);};pulse.Start();
   System.Windows.Application.Current.Exit+=delegate{
