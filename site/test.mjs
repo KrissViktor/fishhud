@@ -15,8 +15,8 @@ const server=spawn(process.execPath,[entry],{env,stdio:['ignore','pipe','inherit
 try{
  await once(server.stdout,'data')
  const post=(path,payload,k=key)=>fetch(base+path,{method:'POST',headers:{Authorization:'Bearer '+k},body:JSON.stringify(payload)})
- const row={id:'f123',job:'fish',day:'2026-12-19',label:'Рыба',pay:15.23,quantity:817,seconds:0}
- const info={who:'Example User',job:'Рыбалка',shots:true,open:true,data:[row]}
+ const row={id:'f12345678-0000-4000-abcd-0123456789ab',job:'fish',day:'2026-12-19',label:'Рыба',pay:15.23,quantity:817,seconds:0}
+ const info={staticId:'123456',who:'Example User',job:'Рыбалка',shots:true,open:true,data:[row]}
  assert.equal((await fetch(base+'/data')).status,401)
  assert.equal((await post('/sync',info,'wrong')).status,401)
  const {ticket,need}=await (await post('/sync',info)).json()
@@ -30,11 +30,26 @@ try{
  await post('/sync',{...info,who:'Updated User',open:false})
  const data=await (await get('/data')).json()
  assert.equal(data.owners[0].nick,'Updated User')
+ assert.equal(data.owners[0].staticId,'123456')
+ assert.equal((await post('/sync',{...info,staticId:'654321'})).status,409)
  assert.equal(data.rows.length,1);assert.equal(data.rows[0].pay,1523)
- assert.equal((await get('/photo/1/f123')).status,200)
+ assert.equal((await get('/photo/1/f1234567800004000abcd0123456789ab')).status,200)
+ const second=join(dir,'second')
+ execFileSync(process.execPath,[entry,'invite',second],{env})
+ const key2=readFileSync(second,'utf8').trim().split('\n')[1]
+ const changes=[{name:'Альбула',base:0,cents:81}]
+ assert.equal((await post('/prices',{changes},'bad')).status,401)
+ assert.equal((await post('/prices',{changes})).status,200)
+ const snapshot=await (await post('/prices',{changes:[]},key2)).json()
+ assert.equal(snapshot.prices.find(p=>p.name==='Альбула').cents,81)
+ await post('/prices',{changes:[{...changes[0],cents:79}]},key2)
+ const fresh=await (await get('/data')).json()
+ assert.equal(fresh.changes.length,1)
+ assert.equal(fresh.changes[0].cents,81)
+ assert.equal((await post('/sync',info,key2)).status,409)
  await post('/offline',{})
  assert.equal((await get('/data')).status,401)
- assert.equal((await get('/photo/1/f123')).status,401)
+ assert.equal((await get('/photo/1/f1234567800004000abcd0123456789ab')).status,401)
  if(process.argv[2]){
   const client=spawn(process.argv[2],['--test','--sync-test',config],{windowsHide:true})
   const [code]=await once(client,'exit')
@@ -44,4 +59,3 @@ try{
 }finally{
  server.kill();await once(server,'exit');rmSync(dir,{recursive:true})
 }
-

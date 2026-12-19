@@ -5,9 +5,13 @@ const add=(parent,tag,text,cls)=>{
 const money=n=>'$'+(n/100).toLocaleString('ru-RU',{minimumFractionDigits:2})
 const jobs={fish:'Рыбалка',truck:'Дальнобойщик',drive:'За рулем'}
 let data
+function display(id){
+ const o=data.owners.find(x=>x.id===id)
+ return (o?.nick||"Игрок №"+id)+(o?.staticId?" · #"+o.staticId:"")
+}
 function render(){
  const {owners,rows,now}=data
- const name=id=>owners.find(o=>o.id===id)?.nick||'Игрок №'+id
+ const name=display
  const online=el('online'),board=el('board'),player=el('player')
  const selected=player.value
  online.replaceChildren();board.replaceChildren();player.replaceChildren(new Option('Все игроки',''))
@@ -31,6 +35,18 @@ function render(){
   }
   if(!rank)add(box,'span','Пока нет записей')
  }
+ for(const key of ['market','changes']){
+  const box=el(key)
+  box.replaceChildren()
+  for(const p of (key==='market'?data.prices:data.changes)){
+   const row=add(box,'div','','line')
+   add(row,'strong',p.name)
+   if(p.previous)add(row,'span',money(p.previous)+' →')
+   add(row,'b',money(p.cents))
+   add(row,'small',p.changed?new Date(p.changed).toLocaleString('ru-RU'):'Начальная цена')
+  }
+  if(!box.children.length)add(box,'span','Изменений не было')
+ }
  historyRows()
 }
 function historyRows(){
@@ -43,7 +59,7 @@ function historyRows(){
   add(d,'summary',day.split('-').reverse().join('.')+'   ·   '+group.length+' записей   ·   '+money(group.reduce((a,b)=>a+b.pay,0)))
   for(const r of group){
    const line=add(d,'div','','line')
-   add(line,'span',jobs[r.job]);add(line,'strong',data.owners.find(o=>o.id===r.owner)?.nick||'Игрок №'+r.owner)
+   add(line,'span',jobs[r.job]);add(line,'strong',display(r.owner))
    add(line,'span',r.label);if(r.job!=='drive')add(line,'b',money(r.pay))
    if(r.shot)add(line,'button','Снимок').onclick=()=>{el('photo').src='/photo/'+r.owner+'/'+r.id;el('modal').showModal()}
   }
@@ -61,7 +77,7 @@ async function poll(){
   el('content').hidden=false;el('locked').hidden=true;el('status').textContent='●  Подключено'
  }catch{
   data=null;el('modal').close();el('photo').removeAttribute('src')
-  for(const k of ['history','board','online','player'])el(k).replaceChildren()
+  for(const k of ['history','board','online','player','market','changes'])el(k).replaceChildren()
   el('content').hidden=true;el('locked').hidden=false;el('status').textContent='Нет доступа'
  }finally{setTimeout(poll,10000)}
 }
