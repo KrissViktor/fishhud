@@ -84,16 +84,71 @@ partial class Fish {
  }
 
  static string Clean(string s){return s.ToLowerInvariant().Replace('ё','е').Trim();}
+ // Locate bright text bands inside the detected panel and split at the gap before the weight.
+ static unsafe Rectangle[] FindText(Bitmap b,Rectangle r){
+  var fields=new Rectangle[3];
+  var data=b.LockBits(r,ImageLockMode.ReadOnly,PixelFormat.Format32bppArgb);
+  try{
+   int first=-1;
+   var columns=new int[r.Width];
+   for(int y=0;y<r.Height;y++){
+    int count=0;
+    byte* p=(byte*)data.Scan0+y*data.Stride;
+    for(int x=0;x<r.Width;x++,p+=4){
+     if(p[0]<195||p[1]<195||p[2]<195)continue;
+     columns[x]++;count++;
+    }
+    if(count>0){if(first<0)first=y;continue;}
+    if(first<0)continue;
+    int h=y-first;
+    int l=Array.FindIndex(columns,n=>n>0),end=Array.FindLastIndex(columns,n=>n>0);
+    if(h>=r.Height*.012&&h<r.Height*.065){
+     int pad=Math.Max(4,h/2);
+     Func<int,int,Rectangle> box=(a,z)=>Rectangle.Intersect(r,new Rectangle(r.X+a-pad,r.Y+first-pad,z-a+1+2*pad,h+2*pad));
+     if(first<r.Height*.15&&end-l>r.Width*.28)fields[0]=box(l,end);
+     if(first>r.Height*.43&&first<r.Height*.76&&l<r.Width*.25&&end>r.Width*.74){
+      int last=l,gap=0,split=l;
+      for(int x=l+1;x<=end;x++)if(columns[x]>0){
+       if(x-last>gap){gap=x-last;split=x;}
+       last=x;
+      }
+      if(gap>r.Width*.08&&split>r.Width*.59){
+       fields[1]=box(l,split-gap);fields[2]=box(split,end);
+      }
+     }
+    }
+    Array.Clear(columns,0,columns.Length);first=-1;
+   }
+  }finally{b.UnlockBits(data);}
+  return fields;
+ }
  static Catch ParseCard(Bitmap b,Rectangle r){
-  if(!Clean(Field(b,r,40,40,465,80)).Contains("поймали рыбу"))return null;
-  string name=null, compact=null;
+  var fields=FindText(b,r);
+  int textScale=Math.Max(1,Math.Min(6,1800/r.Width));
+  if((fields[0].IsEmpty||!Clean(Read(b,fields[0],textScale)).Contains("поймали рыбу"))&&!Clean(Field(b,r,40,40,465,80)).Contains("поймали рыбу"))return null;
+  string name=null, compact=null, partialName=null;
+  bool needsConfirmation=false;
   decimal kg=0;
-  foreach(int zoom in new[]{0,3,4,2}){
+  if(!fields[1].IsEmpty&&!fields[2].IsEmpty){
+   var title=Clean(Read(b,fields[1],textScale));
+   name=prices.Keys.FirstOrDefault(x=>Clean(x)==title);
+   if(name!=null){
+    string weight=Read(b,fields[2],textScale).Trim();
+    if(Regex.IsMatch(weight,@"^\d{1,4}[.,]\d{1,3}$"))Number(weight,out kg);
+    else if(Regex.IsMatch(weight,@"^\d{3,5}$")&&Read(b,fields[2],textScale+1).Trim()==weight)compact=weight;
+   }
+  }
+  if(kg==0&&compact==null)foreach(int zoom in new[]{0,3,4,2}){
    var line=Clean(Field(b,r,90,550,630,65,zoom));
    var m=Regex.Match(line,@"^(.+?)\s+(\d{1,4}[.,]\d{1,3}|\d{3,5})$");
    if(!m.Success)continue;
    string fish=prices.Keys.FirstOrDefault(x=>Clean(x)==m.Groups[1].Value);
-   if(fish==null)continue;
+   if(fish==null){
+    string suffix=m.Groups[1].Value.Split(' ').Last();
+    var matches=prices.Keys.Where(x=>suffix.Length>=4&&Clean(x).EndsWith(" "+suffix)).ToList();
+    if(matches.Count==1)partialName=matches[0];
+    continue;
+   }
    name=fish;
    string weight=m.Groups[2].Value;
    if(weight.Contains(".")||weight.Contains(",")){
@@ -105,6 +160,24 @@ partial class Fish {
      compact=weight;
      break;
     }
+   }
+  }
+  if((name==null||kg==0)&&compact==null){
+   // OCR can omit a word when the name and weight are far apart.
+   foreach(int zoom in new[]{6,3,2}){
+    var title=Clean(Field(b,r,90,550,465,65,zoom));
+    var known=prices.Keys.FirstOrDefault(x=>Clean(x)==title);
+    if(known!=null){name=known;break;}
+   }
+   if(name==null){name=partialName;needsConfirmation=true;}
+   if(name==null)return null;
+   string digits=null;
+   foreach(int zoom in new[]{4,6,3}){
+    var isolated=Field(b,r,605,550,115,65,zoom).Trim();
+    if(Regex.IsMatch(isolated,@"^\d{1,4}[.,]\d{1,3}$")&&Number(isolated,out kg))break;
+    if(!Regex.IsMatch(isolated,@"^\d{3,5}$"))continue;
+    if(digits==isolated){compact=digits;break;}
+    digits=isolated;
    }
   }
   if(compact!=null)kg=int.Parse(compact)/100m;
@@ -135,7 +208,7 @@ partial class Fish {
    }
    if(c.Approx&&c.Grams>=100)c.Grams=c.Grams/100*100;
   }
-  return c;
+  return needsConfirmation&&c.Approx?null:c;
  }
  static unsafe Bitmap ChatMask(Bitmap b,Rectangle region){
   var mask=b.Clone(region,PixelFormat.Format32bppArgb);
@@ -207,6 +280,28 @@ partial class Fish {
     return Regex.IsMatch(p.ProcessName,@"^(GTA5|GTA V|Majestic|ragemp|altv)",RegexOptions.IgnoreCase);
   }catch(ArgumentException){return false;}
  }
+ [System.Runtime.InteropServices.DllImport("user32.dll")] static extern bool GetClientRect(IntPtr window,out Rectangle client);
+ [System.Runtime.InteropServices.DllImport("user32.dll")] static extern bool ClientToScreen(IntPtr window,ref Point point);
+ static Rectangle GameArea(IntPtr window){
+  Rectangle client;
+  var origin=new Point();
+  // GetClientRect returns (0,0,width,height), excluding borders and the title bar.
+  if(!GetClientRect(window,out client)||!ClientToScreen(window,ref origin)||client.Width<320||client.Height<240)return Rectangle.Empty;
+  return Rectangle.Intersect(new Rectangle(origin,client.Size),System.Windows.Forms.SystemInformation.VirtualScreen);
+ }
+ static Bitmap CropGame(Bitmap screen,Rectangle bounds,Rectangle area){
+  var crop=Rectangle.Intersect(bounds,area);
+  crop.Offset(-bounds.Left,-bounds.Top);
+  return screen.Clone(crop,PixelFormat.Format32bppArgb);
+ }
+ static Bitmap Capture(Rectangle area){
+  var bounds=System.Windows.Forms.Screen.FromRectangle(area).Bounds;
+  if(!bounds.Contains(area))bounds=System.Windows.Forms.SystemInformation.VirtualScreen;
+  using(var screen=new Bitmap(bounds.Width,bounds.Height,PixelFormat.Format32bppArgb)){
+   using(var g=Graphics.FromImage(screen))g.CopyFromScreen(bounds.Location,Point.Empty,bounds.Size);
+   return CropGame(screen,bounds,area);
+  }
+ }
  static bool busy;
  static Catch current;
  static int missing;
@@ -214,10 +309,16 @@ partial class Fish {
   if(clearing||busy||panel!=null||!hud.IsVisible)return;
   busy=true;
   try{
+   var window=GetForegroundWindow();
    bool active=Game();
-   Get<System.Windows.Controls.TextBlock>(hud,"auto").Text=active?"●  Автозапись включена":"Ожидание игры";
+   if(!active||missing>0||current!=null||Get<System.Windows.Controls.TextBlock>(hud,"auto").Text=="Ожидание игры")Get<System.Windows.Controls.TextBlock>(hud,"auto").Text=active?"●  Автозапись включена":"Ожидание игры";
    if(!active){if(current!=null)toast.Hide();return;}
-   var size=System.Windows.Forms.Screen.PrimaryScreen.Bounds;
+   if(!OcrEngine.IsLanguageSupported(new Language("ru-RU"))){
+    Get<System.Windows.Controls.TextBlock>(hud,"auto").Text="Нет русского OCR Windows";
+    return;
+   }
+   var size=GameArea(window);
+   if(size.IsEmpty||window!=GetForegroundWindow())return;
    Rectangle r=Rectangle.Empty;
    var at=DateTime.UtcNow;
    var previous=current;
@@ -225,8 +326,8 @@ partial class Fish {
    if(requested)cacheKey=null;
    if(at<statusUntil||requested)Get<System.Windows.Controls.TextBlock>(hud,"auto").Text=requested?"Откройте лавку продажи":marketStatus;
    var c=await System.Threading.Tasks.Task.Run(delegate{
-    using(var b=new Bitmap(size.Width,size.Height)){
-     using(var g=Graphics.FromImage(b))g.CopyFromScreen(0,0,0,0,size.Size);
+    using(var b=Capture(size)){
+     if(window!=GetForegroundWindow()||GameArea(window)!=size)return previous;
      found=Market(b,false);
      r=Locate(b);
      if(r.IsEmpty||previous!=null)return previous;
@@ -246,17 +347,18 @@ partial class Fish {
    }
    missing=0;
    if(c==null){Get<System.Windows.Controls.TextBlock>(hud,"auto").Text="Не прочитано · Ctrl+Shift+F8";return;}
-   if(current==null){current=c;Add(c);Refresh();}
+   if(current==null){current=c;Add(c);Refresh();Get<System.Windows.Controls.TextBlock>(hud,"auto").Text="●  Автозапись включена";}
    if(!hud.IsVisible||panel!=null||!Game())return;
    Get<System.Windows.Controls.TextBlock>(toast,"info").Text=c.Name+"   ·   "+c.Weight+" г   ·   "+(c.Rate.HasValue?"≈ "+c.Estimate:"нет цены");
-   double sw=System.Windows.SystemParameters.PrimaryScreenWidth,sh=System.Windows.SystemParameters.PrimaryScreenHeight;
-   toast.Left=Math.Max(0,Math.Min(sw-toast.Width,(r.X+r.Width*.5)*sw/size.Width-toast.Width/2));
-   toast.Top=r.Bottom*sh/size.Height+8;
-   if(toast.Top>sh-85)toast.Top=Math.Max(0,r.Top*sh/size.Height-85);
+   double scale=System.Windows.SystemParameters.PrimaryScreenWidth/System.Windows.Forms.Screen.PrimaryScreen.Bounds.Width;
+   double center=(size.Left+r.X+r.Width*.5)*scale;
+   toast.Left=Math.Max(size.Left*scale,Math.Min(size.Right*scale-toast.Width,center-toast.Width/2));
+   toast.Top=(size.Top+r.Bottom)*scale+8;
+   if(toast.Top>size.Bottom*scale-85)toast.Top=Math.Max(size.Top*scale,(size.Top+r.Top)*scale-85);
    until=DateTime.UtcNow.AddSeconds(2);
    if(!toast.IsVisible)toast.Show();
   }catch(Exception ex){
-   Get<System.Windows.Controls.TextBlock>(hud,"auto").Text="Ошибка автозаписи · F8 вручную";
+   Get<System.Windows.Controls.TextBlock>(hud,"auto").Text=engine==null?"Проверьте русский OCR Windows":"Ошибка записи · Ctrl+Shift+F8";
    System.Diagnostics.Debug.WriteLine(ex);
   }finally{busy=false;}
  }

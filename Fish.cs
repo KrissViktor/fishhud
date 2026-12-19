@@ -404,9 +404,9 @@ partial class Fish {
    else if(k==10){if(hud.IsVisible){hud.Hide();toast.Hide();}else hud.Show();}
    else if(k==8 && current==null && !busy){
     var c=new Catch{At=DateTime.UtcNow,Shot=Path.Combine(folder,Guid.NewGuid()+".jpg")};
-    var b=System.Windows.Forms.Screen.PrimaryScreen.Bounds;
-    var frame=new Bitmap(b.Width,b.Height);
-    using(var g=Graphics.FromImage(frame))g.CopyFromScreen(0,0,0,0,b.Size);
+    var area=Game()?GameArea(GetForegroundWindow()):System.Drawing.Rectangle.Empty;
+    if(area.IsEmpty)area=System.Windows.Forms.Screen.PrimaryScreen.Bounds;
+    var frame=Capture(area);
     Open(Entry(c,frame));
    }
   }catch(Exception ex){MessageBox.Show(ex.Message);}
@@ -470,6 +470,16 @@ partial class Fish {
        File.AppendAllText("market.log","total "+seen.Count+Environment.NewLine);
       }
       return valid?0:1;
+     }
+     if(args.Length==7&&args[1]=="--window"){
+      using(var src=new Bitmap(args[2]))
+      using(var game=CropGame(src,new Rectangle(System.Drawing.Point.Empty,src.Size),new Rectangle(int.Parse(args[3]),int.Parse(args[4]),int.Parse(args[5]),int.Parse(args[6])))){
+       var card=Locate(game);
+       if(card.IsEmpty)return 2;
+       var result=ParseCard(game,card);
+       File.WriteAllText("window.log",card+" "+string.Join(" ",FindText(game,card))+" "+(result==null?"fail":result.Name+" "+result.Kind+" "+result.Weight));
+       return result==null?3:0;
+      }
      }
      if(args.Length>2&&(args[1]=="--hd"||args[1]=="--scaled"||args[1]=="--qhd"||args[1]=="--full")){
       using(var src=new Bitmap(args[2]))
