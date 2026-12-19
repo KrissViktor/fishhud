@@ -5,3 +5,10 @@ FishHUD-v*.zip
 /FishHUD.exe
 *.bak
 *.tmp
+/release*/
+/FishHUD/
+*.sqlite*
+site.txt
+site/*.txt
+vehicles.tsv*
+Trips/

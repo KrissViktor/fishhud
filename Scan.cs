@@ -17,7 +17,7 @@ partial class Fish {
  }
 
  static OcrEngine engine;
- static string Read(Bitmap image,Rectangle rect,int zoom=0,bool ordered=false){
+ internal static string Read(Bitmap image,Rectangle rect,int zoom=0,bool ordered=false){
   if(engine==null)engine=OcrEngine.TryCreateFromLanguage(new Language("ru-RU"));
   if(engine==null)throw new Exception("Установите распознавание текста Windows для русского языка");
   int factor=zoom>0?zoom:Math.Max(1,(int)Math.Round(2160.0/image.Height));
@@ -197,14 +197,20 @@ partial class Fish {
   if(int.TryParse(exact.Groups[1].Value,out grams)&&grams>0&&Math.Abs(grams-c.Grams)<10){
    c.Grams=grams;c.Approx=false;
   }
-  if(c.Approx){
+  {
    int scale=b.Height<=1500?2:1;
    var region=new Rectangle(b.Width/100,b.Height*6/100,b.Width*35/100,b.Height*44/100);
-   using(var mask=ChatMask(b,region)){
+   var rawChat=Read(b,region,scale,true);
+   if(!c.Approx)MatchAlias(c,rawChat);
+   if(c.Approx||c.Alias==null)using(var mask=ChatMask(b,region)){
     string filtered=Read(mask,new Rectangle(0,0,mask.Width,mask.Height),scale,true);
-    int candidate=ChatWeight(filtered,name,c.Grams);
-    if(candidate==0)candidate=ChatWeight(Read(b,region,scale,true),name,c.Grams);
-    if(candidate>0){c.Grams=candidate;c.Approx=false;}
+    int candidate=c.Approx?ChatWeight(filtered,name,c.Grams):c.Grams;
+    if(candidate==0)candidate=ChatWeight(rawChat,name,c.Grams);
+    if(candidate>0){
+     c.Grams=candidate;c.Approx=false;
+     MatchAlias(c,rawChat);
+     if(c.Alias==null)MatchAlias(c,filtered);
+    }
    }
    if(c.Approx&&c.Grams>=100)c.Grams=c.Grams/100*100;
   }
@@ -306,7 +312,7 @@ partial class Fish {
  static Catch current;
  static int missing;
  static async void Scan(object sender,EventArgs e){
-  if(clearing||busy||panel!=null||!hud.IsVisible)return;
+  if(clearing||busy||panel!=null||hidden)return;
   busy=true;
   try{
    var window=GetForegroundWindow();
@@ -322,6 +328,8 @@ partial class Fish {
    Rectangle r=Rectangle.Empty;
    var at=DateTime.UtcNow;
    var previous=current;
+   Action roadUpdate=null;
+   bool driving=mode!=0;
    System.Collections.Generic.Dictionary<string,decimal> found=null;
    if(requested)cacheKey=null;
    if(at<statusUntil||requested)Get<System.Windows.Controls.TextBlock>(hud,"auto").Text=requested?"Откройте лавку продажи":marketStatus;
@@ -330,8 +338,10 @@ partial class Fish {
      if(window!=GetForegroundWindow()||GameArea(window)!=size)return previous;
      found=Market(b,false);
      r=Locate(b);
-     if(r.IsEmpty||previous!=null)return previous;
+     if(r.IsEmpty){if(found==null)roadUpdate=driver.Check(b,driving);return previous;}
+     if(previous!=null)return previous;
      var item=ParseCard(b,r);
+     if(item==null&&found==null)roadUpdate=driver.Check(b,driving);
      if(item!=null){
       item.At=at;item.Shot=Path.Combine(folder,Guid.NewGuid()+".jpg");
       SaveShot(b,r,item.Shot);
@@ -340,6 +350,7 @@ partial class Fish {
      return item;
     }
    });
+   if(roadUpdate!=null)roadUpdate();
    UpdateMarket(found);
    if(r.IsEmpty){
     if(++missing>=3&&current!=null){current=null;toast.Hide();}
@@ -347,7 +358,7 @@ partial class Fish {
    }
    missing=0;
    if(c==null){Get<System.Windows.Controls.TextBlock>(hud,"auto").Text="Не прочитано · Ctrl+Shift+F8";return;}
-   if(current==null){current=c;Add(c);Refresh();Get<System.Windows.Controls.TextBlock>(hud,"auto").Text="●  Автозапись включена";}
+   if(current==null){Switch(0);current=c;Add(c);RebuildProfile();Refresh();Get<System.Windows.Controls.TextBlock>(hud,"auto").Text="●  Автозапись включена";}
    if(!hud.IsVisible||panel!=null||!Game())return;
    Get<System.Windows.Controls.TextBlock>(toast,"info").Text=c.Name+"   ·   "+c.Weight+" г   ·   "+(c.Rate.HasValue?"≈ "+c.Estimate:"нет цены");
    double scale=System.Windows.SystemParameters.PrimaryScreenWidth/System.Windows.Forms.Screen.PrimaryScreen.Bounds.Width;
@@ -363,3 +374,7 @@ partial class Fish {
   }finally{busy=false;}
  }
 }
+
+
+
+

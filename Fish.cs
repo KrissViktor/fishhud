@@ -15,6 +15,7 @@ using System.Xml.Serialization;
 public class Catch {
  public DateTime At;
  public bool EndsSession;
+ public string Alias,ChatStamp;
  public string Name {get;set;}
  public string Shot;
  public string Kind {get;set;}
@@ -50,7 +51,7 @@ partial class Fish {
  static XmlSerializer xml=new XmlSerializer(typeof(Catch));
  static Window hud,toast,panel;
  static DateTime until;
- static string folder=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"FishOver");
+ internal static string folder=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"FishOver");
  static void Add(Catch c){
   if(!Last.Live(c.At))trips.Add(new Trip());
   Last.Add(c);
@@ -122,10 +123,10 @@ partial class Fish {
   clearing=true;
   try{
    while(busy)await System.Threading.Tasks.Task.Delay(50);
-   if(MessageBox.Show("Удалить все сессии, записи о продажах и снимки FishOver на этом компьютере? Цены сохранятся. Отменить удаление нельзя.","Очистить историю",MessageBoxButton.YesNo,MessageBoxImage.Warning,MessageBoxResult.No)!=MessageBoxResult.Yes)return;
+   if(MessageBox.Show("Удалить все рыболовные сессии, продажи и снимки рыбалки на этом компьютере? Цены сохранятся. Отменить удаление нельзя.","Очистить историю",MessageBoxButton.YesNo,MessageBoxImage.Warning,MessageBoxResult.No)!=MessageBoxResult.Yes)return;
    if(panel!=null)panel.Close();
    int failed=DeleteHistory(folder);
-   trips.Clear();current=null;missing=0;
+   trips.Clear();current=null;missing=0;RebuildProfile();
    toast.Hide();Refresh();
    if(failed>0)MessageBox.Show("Не удалось удалить файлов: "+failed+". Повторите очистку.","FishOver");
    else MessageBox.Show("История очищена.","FishOver");
@@ -136,13 +137,15 @@ partial class Fish {
   using(var icon=FishIcon())
   using(var menu=new System.Windows.Forms.ContextMenuStrip())
   using(var tray=new System.Windows.Forms.NotifyIcon()){
+   SetupModes(menu);
+   SiteMenu(menu);
    var label=menu.Items.Add("FishHUD   v"+Build.ToString(3));
    label.Enabled=false;
    label.Font=new Font(menu.Font.FontFamily,8f);
    menu.Items.Add("Журнал рыбалки",null,delegate{
     if(panel==null)Open(History());else panel.Activate();
    });
-   menu.Items.Add("Обновить цены",null,delegate{requested=true;hud.Show();});
+   menu.Items.Add("Обновить цены",null,delegate{requested=true;hidden=false;Switch(mode);});
    var finish=menu.Items.Add("Завершить сессию",null,delegate{
     if(!Last.Live(DateTime.UtcNow))return;
     var last=Last.Last();
@@ -152,10 +155,10 @@ partial class Fish {
     Refresh();
    });
    menu.Opening+=delegate{finish.Enabled=Last.Live(DateTime.UtcNow);};
-   menu.Items.Add("Очистить историю…",null,delegate{ClearHistory();});
+   menu.Items.Add("Очистить историю рыбалки…",null,delegate{ClearHistory();});
    menu.Items.Add(new System.Windows.Forms.ToolStripSeparator());
    menu.Items.Add("Выход",null,delegate{app.Shutdown();});
-   tray.Text="FishOver • Рыбалка";
+   tray.Text="FishHUD • Рыбалка и транспорт";
    tray.Icon=icon;
    tray.ContextMenuStrip=menu;
    tray.Visible=true;
@@ -229,7 +232,7 @@ partial class Fish {
     SaveShot(frame,Locate(frame),c.Shot);
     Save(c);
    }catch(Exception ex){MessageBox.Show(w,ex.Message);return;}
-   Add(c);if(Game())current=c;w.Close();Refresh();
+   Switch(0);Add(c);if(Game())current=c;w.Close();Refresh();
    Get<TextBlock>(toast,"info").Text=c.Name+"   ·   "+c.Grams+" г   ≈   "+c.Estimate;
    until=DateTime.UtcNow.AddSeconds(6);
    toast.Left=(SystemParameters.PrimaryScreenWidth-toast.Width)/2;
@@ -401,7 +404,7 @@ partial class Fish {
    if(k==11)Application.Current.Shutdown();
    else if(panel!=null){if(panel.IsEnabled)panel.Close();}
    else if(k==9)Open(History());
-   else if(k==10){if(hud.IsVisible){hud.Hide();toast.Hide();}else hud.Show();}
+   else if(k==10){hidden=!hidden;Switch(mode);}
    else if(k==8 && current==null && !busy){
     var c=new Catch{At=DateTime.UtcNow,Shot=Path.Combine(folder,Guid.NewGuid()+".jpg")};
     var area=Game()?GameArea(GetForegroundWindow()):System.Drawing.Rectangle.Empty;
@@ -477,7 +480,7 @@ partial class Fish {
        var card=Locate(game);
        if(card.IsEmpty)return 2;
        var result=ParseCard(game,card);
-       File.WriteAllText("window.log",card+" "+string.Join(" ",FindText(game,card))+" "+(result==null?"fail":result.Name+" "+result.Kind+" "+result.Weight));
+       File.WriteAllText("window.log",card+" "+string.Join(" ",FindText(game,card))+" "+(result==null?"fail":result.Name+" "+result.Kind+" "+result.Weight+" alias="+result.Alias));
        return result==null?3:0;
       }
      }
@@ -492,10 +495,14 @@ partial class Fish {
        var chatResult=ParseCard(b,r);
        File.AppendAllText("hd.log","chat "+(chatResult==null?"fail":chatResult.Weight)+Environment.NewLine);
 
-       File.AppendAllLines("hd.log",new[]{Field(b,r,40,40,465,80),Field(b,r,90,550,630,65),Field(b,r,115,192,365,51),result==null?"fail":result.Name+" "+result.Kind+" "+result.Weight});
+       File.AppendAllLines("hd.log",new[]{Field(b,r,40,40,465,80),Field(b,r,90,550,630,65),Field(b,r,115,192,365,51),result==null?"fail":result.Name+" "+result.Kind+" "+result.Weight+" alias="+result.Alias});
       }
       return 0;
      }
+     ProfileTest();
+     if(args.Length==3&&args[1]=="--sync-test")return TestSync(args[2]);
+     if(args.Length>2&&args[1]=="--switch")return ModeTest(args[2]);
+     if(args.Length>2&&args[1]=="--reports")return Overlay.TestReports(args[2]);
      if(args.Length>1)Probe(args[1]);
      var at=DateTime.UtcNow;
      Add(new Catch{At=at,Rate=2.21m,Grams=1000,Name="Токсичный окунь"});
@@ -572,12 +579,16 @@ partial class Fish {
     foreach(var file in Directory.GetFiles(folder,"*.xml"))
      using(var s=File.OpenRead(file)){var c=(Catch)xml.Deserialize(s);c.Shot=Path.ChangeExtension(file,"jpg");all.Add(c);}
     foreach(var c in all.OrderBy(x=>x.At))Add(c);
-    Init();hud.Show();Refresh();
+    RebuildProfile();
+    Init();hud.Show();Refresh();driver=new Overlay();driver.LoadData();
+    int initial=0;if(File.Exists(ModePath))int.TryParse(File.ReadAllText(ModePath),out initial);
+    Switch(initial>=0&&initial<=2?initial:0);
+    app.Exit+=delegate{driver.Dispose();};
     var h=new WindowInteropHelper(hud).Handle;
     HwndSource.FromHwnd(h).AddHook(Key);
     for(int i=8;i<=11;i++)if(!RegisterHotKey(h,i,0x4006,111+i))throw new Exception("Занята комбинация Ctrl + Shift + F"+i);
     var timer=new DispatcherTimer{Interval=TimeSpan.FromSeconds(1)};
-    timer.Tick+=delegate{Refresh();};timer.Start();
+    timer.Tick+=delegate{driver.Expire(DateTime.UtcNow.Ticks);Refresh();};timer.Start();
     var scanner=new DispatcherTimer{Interval=TimeSpan.FromMilliseconds(450)};
     scanner.Tick+=Scan;scanner.Start();
     return RunTray(app);
