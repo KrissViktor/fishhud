@@ -164,10 +164,10 @@ partial class Fish {
   }
  }
  static void Init(){
-  hud=Layer(@"<Grid>
+  hud=Layer(@"<Grid Name='heading'><Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width='Auto'/></Grid.ColumnDefinitions>
 <Path HorizontalAlignment='Left' VerticalAlignment='Center' Stroke='#71EAD1' StrokeThickness='2' StrokeLineJoin='Round' Data='M1,3 L9,8 Q20,-5 32,8 Q20,21 9,8 L1,13 Z M24,7 L24,9'/>
-<TextBlock Margin='44,0,0,0' FontWeight='Bold' FontSize='13'>РЫБАЛКА</TextBlock>
-<TextBlock Name='clock' HorizontalAlignment='Right' FontFamily='Consolas' FontSize='17' Foreground='#85EFD6'/></Grid>
+<Viewbox StretchDirection='DownOnly' HorizontalAlignment='Left' Margin='41,0,8,0'><StackPanel Orientation='Horizontal'><TextBlock FontWeight='Bold' FontSize='13'>РЫБАЛКА</TextBlock><TextBlock Name='version' Margin='6,0,0,0' VerticalAlignment='Center' FontSize='11' Foreground='#B3B7D4DC'/></StackPanel></Viewbox>
+<TextBlock Name='clock' Grid.Column='1' HorizontalAlignment='Right' FontFamily='Consolas' FontSize='17' Foreground='#85EFD6'/></Grid>
 <TextBlock Name='auto' Foreground='#85EFD6' FontSize='12' Margin='0,8,0,0'>Ожидание игры</TextBlock>
 <TextBlock Name='state' Margin='0,15,0,1' Foreground='#ACC4D1'/>
 <Viewbox StretchDirection='DownOnly' HorizontalAlignment='Left'><TextBlock Name='sum' FontSize='31' FontWeight='SemiBold' Foreground='#87F0D4'/></Viewbox>
@@ -180,6 +180,7 @@ partial class Fish {
 <TextBlock>Записать улов</TextBlock><TextBlock Grid.Column='1' Foreground='#A9C6D4'>Ctrl + Shift + F8</TextBlock>
 <TextBlock Grid.Row='1' Margin='0,5,0,0'>Журнал</TextBlock><TextBlock Grid.Row='1' Grid.Column='1' Margin='0,5,0,0' Foreground='#A9C6D4'>Ctrl + Shift + F9</TextBlock>
 </Grid>",280,true);
+  Get<TextBlock>(hud,"version").Text="v"+Build.ToString(3);
   toast=Layer("<TextBlock Name='info' TextAlignment='Center' Foreground='#88F1D9' FontWeight='SemiBold' FontSize='18' TextWrapping='Wrap'/>",420,true);
   Refresh();
  }
@@ -522,6 +523,12 @@ partial class Fish {
      File.Delete(keep);sandbox.Delete();
      Init();History();Entry(new Catch(),null);
      using(var icon=FishIcon()){if(icon.Width==0)throw new Exception("Tray icon");}
+     var heading=Get<Grid>(hud,"heading");
+     var version=Get<TextBlock>(hud,"version");
+     var timerLabel=Get<TextBlock>(hud,"clock");
+     heading.Measure(new System.Windows.Size(238,40));
+     heading.Arrange(new Rect(0,0,238,40));
+     if(version.ActualWidth<20||version.TranslatePoint(new System.Windows.Point(version.ActualWidth,0),heading).X+7>timerLabel.TranslatePoint(new System.Windows.Point(),heading).X)throw new Exception("Header layout");
      var keys=Get<Grid>(hud,"keys");
      keys.LayoutTransform=new System.Windows.Media.ScaleTransform(1.5,1.5);
      keys.Measure(new System.Windows.Size(357,150));
@@ -568,28 +575,3 @@ partial class Fish {
   }catch(Exception e){if(test)File.WriteAllText("test-error.log",e.ToString());else MessageBox.Show(e.Message,"FishOver");return 1;}
  }
 }
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
