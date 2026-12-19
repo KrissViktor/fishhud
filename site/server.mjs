@@ -86,7 +86,7 @@ const server=createServer(async(req,res)=>{
   const m=path.match(/^\/photo\/(\d+)\/([ftd][a-f0-9]+)$/)
   if(m){
    const image=sql('SELECT photo FROM events WHERE owner=? AND id=?').get(+m[1],m[2])?.photo
-   if(image)return send(200,image,image[0]===137?'image/png':'image/jpeg')
+   if(image)return send(200,Buffer.from(image),image[0]===137?'image/png':'image/jpeg')
   }
   return send(404)
  }
@@ -132,7 +132,7 @@ const server=createServer(async(req,res)=>{
   sql('UPDATE owners SET nick=?,job=?,seen=?,staticId=coalesce(staticId,?) WHERE id=?').run(body.who,body.job,Date.now(),number,owner)
   for(const e of body.data){
    const id=canonical(e.id)
-   original.set(id,e.id)
+   if(body.shots && e.job!=='drive' && e.hasPhoto!==false)original.set(id,e.id)
    if(!/^[ftd][a-f0-9]{1,40}$/.test(id)||!/^\d{4}-\d\d-\d\d$/.test(e.day)||!['truck','fish','drive'].includes(e.job)||!clean(e.label)||![e.pay,e.quantity,e.seconds].every(Number.isFinite))throw Error()
    put.run(owner,id,e.day,e.job,e.label,Math.round(e.pay*100),e.quantity,e.seconds)
   }
@@ -141,8 +141,9 @@ const server=createServer(async(req,res)=>{
  }catch{db.exec('ROLLBACK');return send(400)}
  const ticket=body.open?token():''
  if(ticket)tickets.set(ticket,{id:owner,end:Date.now()+30000})
- const need=body.shots?sql("SELECT id FROM events WHERE owner=? AND job!='drive' AND photo IS NULL ORDER BY day DESC LIMIT 1").get(owner)?.id:''
- return send(200,{ticket,need:original.get(need)||'',staticId:bound||number||''})
+ const pending=body.shots?sql("SELECT id FROM events WHERE owner=? AND job!='drive' AND photo IS NULL ORDER BY day DESC,rowid DESC").all(owner)
+  .map(r=>original.get(r.id)).filter(Boolean).slice(0,8):[]
+ return send(200,{ticket,need:pending[0]||'',pending,staticId:bound||number||''})
  }catch{return send(400)}
 })
 server.listen(port,'127.0.0.1',()=>console.log(origin))

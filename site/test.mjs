@@ -33,7 +33,13 @@ try{
  assert.equal(data.owners[0].staticId,'123456')
  assert.equal((await post('/sync',{...info,staticId:'654321'})).status,409)
  assert.equal(data.rows.length,1);assert.equal(data.rows[0].pay,1523)
- assert.equal((await get('/photo/1/f1234567800004000abcd0123456789ab')).status,200)
+ const photo=await get('/photo/1/f1234567800004000abcd0123456789ab')
+ assert.equal(photo.status,200)
+ assert.equal(photo.headers.get('content-type'),'image/jpeg')
+ assert.equal(Buffer.from(await photo.arrayBuffer()).toString('base64'),'/9j/2Q==')
+ const batch={...info,open:false,data:[row,{...row,id:'fa'},{...row,id:'fb'},{...row,id:'fc',hasPhoto:false}]}
+ assert.deepEqual((await (await post('/sync',batch)).json()).pending,['fb','fa'])
+ assert.deepEqual((await (await post('/sync',info)).json()).pending,[])
  const second=join(dir,'second')
  execFileSync(process.execPath,[entry,'invite',second],{env})
  const key2=readFileSync(second,'utf8').trim().split('\n')[1]
