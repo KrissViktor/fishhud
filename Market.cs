@@ -54,15 +54,23 @@ partial class Fish {
  static bool requested;
  static DateTime statusUntil;
  static string marketStatus;
- static void UpdateMarket(Dictionary<string,decimal> found){
-  if(found==null)return;
-  if(found.Count>0){
+ static void ApplyPrices(Dictionary<string,decimal> found){
+  if(found.Any(p=>prices[p.Key]!=p.Value)){
    var next=new Dictionary<string,decimal?>(prices);
    foreach(var p in found)next[p.Key]=p.Value;
    File.WriteAllLines(MarketFile+".tmp",next.Select(p=>p.Key+";"+(p.Value.HasValue?p.Value.Value.ToString("F2",CultureInfo.InvariantCulture):"")));
    if(File.Exists(MarketFile))File.Replace(MarketFile+".tmp",MarketFile,null);
    else File.Move(MarketFile+".tmp",MarketFile);
    foreach(var p in found)prices[p.Key]=p.Value;
+  }
+  Reprice(Last,found,Save);
+  Refresh();
+ }
+ static void UpdateMarket(Dictionary<string,decimal> found){
+  if(found==null)return;
+  if(found.Count>0){
+   ApplyPrices(found);
+   Exchange(found);
    requested=false;
   }
   marketStatus=found.Count>0?"Лавка · цен обновлено: "+found.Count:"Лавка · прокрутите список";
@@ -93,5 +101,6 @@ partial class Fish {
   }
  }
 }
+
 
 

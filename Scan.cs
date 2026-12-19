@@ -327,6 +327,9 @@ partial class Fish {
    if(size.IsEmpty||window!=GetForegroundWindow())return;
    Rectangle r=Rectangle.Empty;
    var at=DateTime.UtcNow;
+   string number=null;
+   bool checkNumber=staticId==""&&at>=nextId;
+   if(checkNumber)nextId=at.AddSeconds(5);
    var previous=current;
    Action roadUpdate=null;
    bool driving=mode!=0;
@@ -336,6 +339,7 @@ partial class Fish {
    var c=await System.Threading.Tasks.Task.Run(delegate{
     using(var b=Capture(size)){
      if(window!=GetForegroundWindow()||GameArea(window)!=size)return previous;
+     if(checkNumber)number=ReadNumber(b);
      found=Market(b,false);
      r=Locate(b);
      if(r.IsEmpty){if(found==null)roadUpdate=driver.Check(b,driving);return previous;}
@@ -351,6 +355,7 @@ partial class Fish {
     }
    });
    if(roadUpdate!=null)roadUpdate();
+   ConfirmNumber(number);
    UpdateMarket(found);
    if(r.IsEmpty){
     if(++missing>=3&&current!=null){current=null;toast.Hide();}
@@ -374,6 +379,7 @@ partial class Fish {
   }finally{busy=false;}
  }
 }
+
 
 
 

@@ -59,7 +59,7 @@ partial class Fish {
  static List<Activity> Events(){
   var data=driver.Reports().ToList();
   foreach(var c in trips.SelectMany(t=>t)){
-   data.Add(new Activity{id="f"+Path.GetFileNameWithoutExtension(c.Shot),day=c.At.ToLocalTime().ToString("yyyy-MM-dd"),job="fish",quantity=c.Grams,label=c.Name+" · "+c.Weight+" г · "+c.Kind,pay=c.Paid??0,file=c.Shot});
+   data.Add(new Activity{id="f"+Path.GetFileNameWithoutExtension(c.Shot).Replace("-",""),day=c.At.ToLocalTime().ToString("yyyy-MM-dd"),job="fish",quantity=c.Grams,label=c.Name+" · "+c.Weight+" г · "+c.Kind,pay=c.Paid??0,file=c.Shot});
   }
   return data;
  }
@@ -71,7 +71,7 @@ partial class Fish {
    string who=nickname,job=Modes[mode];
    bool shots=pictures;
    string ticket=await Task.Run(delegate{
-    string reply=Send("/sync",new {who,job,shots,open,data});
+    string reply=Send("/sync",new {who,job,shots,open,data,staticId});
     var result=json.Deserialize<Dictionary<string,object>>(reply);
     if(shots)foreach(var row in data.Where(a=>a.id==(string)result["need"]&&File.Exists(a.file))){
      if(new FileInfo(row.file).Length<=3000000)Send("/image",new {id=row.id,bytes=Convert.ToBase64String(File.ReadAllBytes(row.file))});
@@ -81,8 +81,10 @@ partial class Fish {
    status="Подключено";
    if(open&&enabled&&Regex.IsMatch(ticket,"^[a-f0-9]{64}$"))Process.Start(new ProcessStartInfo(url+"/#"+ticket){UseShellExecute=true});
   }catch(Exception ex){
-   status="Нет связи с сайтом";
-   if(open)System.Windows.MessageBox.Show(ex.Message,"FishHUD");
+   var web=ex as WebException;
+   var reply=web==null?null:web.Response as HttpWebResponse;
+   status=reply!=null&&(int)reply.StatusCode==409?"Статик уже привязан к другому профилю":"Нет связи с сайтом";
+   if(open)System.Windows.MessageBox.Show(status+"\n"+ex.Message,"FishHUD");
   }finally{sending=false;}
  }
  internal static int TestSync(string config){
@@ -94,8 +96,19 @@ partial class Fish {
   if(json.Serialize(payload).Contains("private"))return 92;
   var result=json.Deserialize<Dictionary<string,object>>(Send("/sync",payload));
   if((string)result["need"]!="f1234"||((string)result["ticket"]).Length!=64)return 93;
+  var initial=GetPrices(new object[0]);
+  var quote=initial.prices.First(x=>x.name=="Альбула");
+  var updated=GetPrices(new[]{new{name=quote.name,cents=82,@base=quote.changed}});
+  if(updated.prices.First(x=>x.name=="Альбула").cents!=82)return 94;
   Send("/offline",new {});
   return 0;
+ }
+ static void LoadSite(){
+   var lines=File.ReadAllLines(Config);
+   var endpoint=new Uri(lines[0]);
+   if((endpoint.Scheme!="https"&&!(endpoint.Scheme=="http"&&endpoint.IsLoopback))||!Regex.IsMatch(lines[1],"^[a-f0-9]{64}$"))throw new Exception("Проверьте адрес и ключ.");
+   url=endpoint.GetLeftPart(UriPartial.Authority);key=lines[1];
+   directSite=lines.Length>2&&lines[2].Trim()=="direct";
  }
  static void SiteMenu(ContextMenuStrip menu){
   var site=new ToolStripMenuItem("Сайт");
@@ -106,20 +119,13 @@ partial class Fish {
   var shots=new ToolStripMenuItem("Передавать снимки");
   site.DropDownItems.Add(enable);site.DropDownItems.Add(shots);
   var visit=site.DropDownItems.Add("Открыть сайт",null,async delegate{await Sync(true);});
-  Action load=delegate{
-   var lines=File.ReadAllLines(Config);
-   var endpoint=new Uri(lines[0]);
-   if((endpoint.Scheme!="https"&&!(endpoint.Scheme=="http"&&endpoint.IsLoopback))||!Regex.IsMatch(lines[1],"^[a-f0-9]{64}$"))throw new Exception("Проверьте адрес и ключ.");
-   url=endpoint.GetLeftPart(UriPartial.Authority);key=lines[1];
-   directSite=lines.Length>2&&lines[2].Trim()=="direct";
-  };
   enable.Click+=async delegate{
    if(enabled){
     enabled=pictures=false;status="Отключено";
     try{await Task.Run(()=>Send("/offline",new {}));}catch(WebException){}
     return;
    }
-   try{load();}catch(Exception){System.Windows.MessageBox.Show("Нужен файл владельца "+Config+" с адресом сайта и ключом.");return;}
+   try{LoadSite();}catch(Exception){System.Windows.MessageBox.Show("Нужен файл владельца "+Config+" с адресом сайта и ключом.");return;}
    if(System.Windows.MessageBox.Show("Передать на "+url+" ник, режим и историю рыбалки, рейсов и вождения? Их увидят другие владельцы. Снимки включаются отдельно.","FishHUD",MessageBoxButton.YesNo)!=MessageBoxResult.Yes)return;
    enabled=true;await Sync(false);
   };
@@ -127,7 +133,7 @@ partial class Fish {
    pictures=!pictures&&System.Windows.MessageBox.Show("Опубликовать для других владельцев все снимки, включая чат и имена игроков?","FishHUD",MessageBoxButton.YesNo)==MessageBoxResult.Yes;
   };
   site.DropDownOpening+=delegate{
-   nick.Text=nickname==""?"Ник · нужны 3 совпадения":nickname;
+   nick.Text=(nickname==""?"Ник · нужны 3 совпадения":nickname)+(staticId==""?"":" #"+staticId);
    state.Text=status;enable.Checked=enabled;shots.Checked=pictures;
    enable.Enabled=!sending;shots.Enabled=visit.Enabled=enabled&&!sending;
   };

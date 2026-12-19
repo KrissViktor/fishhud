@@ -12,7 +12,13 @@ using System.Windows.Threading;
 using System.Drawing;
 using System.Xml.Serialization;
 
-public class Catch {
+public class Catch : System.ComponentModel.INotifyPropertyChanged {
+ public event System.ComponentModel.PropertyChangedEventHandler PropertyChanged;
+ public string UnitPrice {get{return Money(Rate);}}
+ public void NotifyPrice(){
+  var handler=PropertyChanged;
+  if(handler!=null)handler(this,new System.ComponentModel.PropertyChangedEventArgs(""));
+ }
  public DateTime At;
  public bool EndsSession;
  public string Alias,ChatStamp;
@@ -139,6 +145,7 @@ partial class Fish {
   using(var menu=new System.Windows.Forms.ContextMenuStrip())
   using(var tray=new System.Windows.Forms.NotifyIcon()){
    SetupModes(menu);
+   menu.Items.Add("Настройки",null,delegate{if(panel==null)Open(Settings());else panel.Activate();});
    menu.Items.Add("Проверить обновления",null,async delegate{
     if(clearing)return;
     clearing=true;
@@ -263,6 +270,7 @@ partial class Fish {
 <DataGridTextColumn Header='Рыба' Binding='{Binding Name}' Width='*'/>
 <DataGridTextColumn Header='Тип улова' Binding='{Binding Kind}' Width='167'/>
 <DataGridTextColumn Header='Граммы' Binding='{Binding Weight}' Width='85'/>
+<DataGridTextColumn Header='$/г' Binding='{Binding UnitPrice}' Width='66'/>
 <DataGridTextColumn Header='Оценка' Binding='{Binding Estimate}' Width='125'/>
 <DataGridTextColumn Header='Получено' Binding='{Binding Sale}' Width='125'/>
 </DataGrid.Columns></DataGrid></StackPanel></ScrollViewer>
@@ -499,6 +507,7 @@ partial class Fish {
        var r=Locate(b);
        File.WriteAllText("hd.log",r.ToString()+" "+b.GetPixel(960,330)+Environment.NewLine);
        if(r.IsEmpty)return 1;
+       File.AppendAllText("hd.log","Number "+ReadNumber(b)+Environment.NewLine);
        var result=ParseCard(b,r);
        using(var g=Graphics.FromImage(b))g.FillRectangle(Brushes.Black,0,b.Height*85/100,b.Width,b.Height/6);
        var chatResult=ParseCard(b,r);
@@ -509,6 +518,13 @@ partial class Fish {
       return 0;
      }
      ProfileTest();
+     var priorTrip=new Trip{new Catch{Name="Альбула",At=DateTime.UtcNow,Rate=1m,Grams=1000,EndsSession=true}};
+     var liveTrip=new Trip{new Catch{Name="Альбула",At=DateTime.UtcNow,Rate=1m,Grams=1000,Paid=900m},new Catch{Name="Плотва",At=DateTime.UtcNow,Grams=100,Rate=1m}};
+     var changes=new Dictionary<string,decimal>{{"Альбула",1.3m}};
+     int writes=0;
+     foreach(var t in new[]{priorTrip,liveTrip})Reprice(t,changes,c=>writes++);
+     if(writes!=1||priorTrip[0].Value!=1000||liveTrip.Sum(c=>c.Value)!=1400||liveTrip[0].Paid!=900)throw new Exception("session prices");
+     Settings();
      if(args.Length==3&&args[1]=="--sync-test")return TestSync(args[2]);
      if(args.Length>2&&args[1]=="--switch")return ModeTest(args[2]);
      if(args.Length>2&&args[1]=="--reports")return Overlay.TestReports(args[2]);
@@ -588,7 +604,7 @@ partial class Fish {
     foreach(var file in Directory.GetFiles(folder,"*.xml"))
      using(var s=File.OpenRead(file)){var c=(Catch)xml.Deserialize(s);c.Shot=Path.ChangeExtension(file,"jpg");all.Add(c);}
     foreach(var c in all.OrderBy(x=>x.At))Add(c);
-    RebuildProfile();
+    LoadProfile();RebuildProfile();
     Init();hud.Show();Refresh();driver=new Overlay();driver.LoadData();
     int initial=0;if(File.Exists(ModePath))int.TryParse(File.ReadAllText(ModePath),out initial);
     Switch(initial>=0&&initial<=2?initial:0);
@@ -600,6 +616,7 @@ partial class Fish {
     timer.Tick+=delegate{driver.Expire(DateTime.UtcNow.Ticks);Refresh();};timer.Start();
     var scanner=new DispatcherTimer{Interval=TimeSpan.FromMilliseconds(450)};
     scanner.Tick+=Scan;scanner.Start();
+    StartExchange();
     return RunTray(app,guard);
    }
   }catch(Exception e){if(test)File.WriteAllText("test-error.log",e.ToString());else MessageBox.Show(e.Message,"FishOver");return 1;}

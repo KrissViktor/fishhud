@@ -34,7 +34,7 @@ partial class Fish {
   }
   return confirmed;
  }
- static void RebuildProfile(){nickname=Confirm(trips.SelectMany(t=>t));}
+ static void RebuildProfile(){nickname=manual!=""?manual:Confirm(trips.SelectMany(t=>t));}
  static void ProfileTest(){
   var list=new List<Catch>();
   for(int i=0;i<6;i++){
@@ -45,5 +45,6 @@ partial class Fish {
   }
  }
 }
+
 
 
