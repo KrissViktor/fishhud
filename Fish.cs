@@ -133,11 +133,20 @@ partial class Fish {
   }catch(Exception ex){MessageBox.Show(ex.Message,"Ошибка очистки");}
   finally{clearing=false;}
  }
- static int RunTray(Application app){
+ [DllImport("user32.dll")] static extern bool UnregisterHotKey(IntPtr h,int id);
+ static int RunTray(Application app,System.Threading.Mutex guard){
   using(var icon=FishIcon())
   using(var menu=new System.Windows.Forms.ContextMenuStrip())
   using(var tray=new System.Windows.Forms.NotifyIcon()){
    SetupModes(menu);
+   menu.Items.Add("Проверить обновления",null,async delegate{
+    if(clearing)return;
+    clearing=true;
+    try{
+     while(busy)await System.Threading.Tasks.Task.Delay(50);
+     if(CheckVersion(guard,true))app.Shutdown();
+    }finally{clearing=false;}
+   });
    SiteMenu(menu);
    var label=menu.Items.Add("FishHUD   v"+Build.ToString(3));
    label.Enabled=false;
@@ -591,7 +600,7 @@ partial class Fish {
     timer.Tick+=delegate{driver.Expire(DateTime.UtcNow.Ticks);Refresh();};timer.Start();
     var scanner=new DispatcherTimer{Interval=TimeSpan.FromMilliseconds(450)};
     scanner.Tick+=Scan;scanner.Start();
-    return RunTray(app);
+    return RunTray(app,guard);
    }
   }catch(Exception e){if(test)File.WriteAllText("test-error.log",e.ToString());else MessageBox.Show(e.Message,"FishOver");return 1;}
  }
