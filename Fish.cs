@@ -1,0 +1,542 @@
+using System;
+using System.IO;
+using System.Linq;
+using System.Collections.Generic;
+using System.Globalization;
+using System.Runtime.InteropServices;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Interop;
+using System.Windows.Markup;
+using System.Windows.Threading;
+using System.Drawing;
+using System.Xml.Serialization;
+
+public class Catch {
+ public DateTime At;
+ public bool EndsSession;
+ public string Name {get;set;}
+ public string Shot;
+ public string Kind {get;set;}
+ public bool Approx {get;set;}
+ public string Weight {get{return (Approx?"≈ ":"")+Grams;}}
+ public int Grams;
+ public decimal? Rate;
+ public decimal? Paid;
+ public decimal? Value {get{return Grams*Rate;}}
+ public string Time {get{return At.ToLocalTime().ToString("HH:mm:ss");}}
+ public static string Money(decimal? n){return n.HasValue?"$"+n.Value.ToString("N2"):"—";}
+ public string Estimate {get{return Money(Value);}}
+ public string Sale {get{return Money(Paid);}}
+}
+public class Trip : List<Catch> {
+ public string Caption {get{return ToString();}}
+ public bool Live(DateTime now){return Count>0 && !this.Last().EndsSession && now-this.Last().At<TimeSpan.FromHours(1);}
+ public string Duration(DateTime now){
+  if(Count==0)return "00:00:00";
+  var d=(Live(now)?now:this.Last().At)-this[0].At+TimeSpan.FromMinutes(2);
+  return ((int)d.TotalHours).ToString("00")+d.ToString(@"\:mm\:ss");
+ }
+ public string Total {get{return Catch.Money(this.Sum(c=>c.Value??0))+(this.Any(c=>c.Rate==null)?" + ?":"");}}
+ public override string ToString(){return this[0].At.ToLocalTime().ToString("dd.MM.yy   HH:mm:ss")+"    ·    "+Count+" рыб.    ·    "+Total;}
+}
+partial class Fish {
+ [DllImport("user32.dll")] static extern bool RegisterHotKey(IntPtr h,int id,int mods,int key);
+ [DllImport("user32.dll")] static extern int GetWindowLong(IntPtr h,int index);
+ [DllImport("user32.dll")] static extern int SetWindowLong(IntPtr h,int index,int value);
+ static List<Trip> trips=new List<Trip>();
+ static Trip Last {get{return trips.LastOrDefault()??new Trip();}}
+ static Dictionary<string,decimal?> prices=new Dictionary<string,decimal?>();
+ static XmlSerializer xml=new XmlSerializer(typeof(Catch));
+ static Window hud,toast,panel;
+ static DateTime until;
+ static string folder=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"FishOver");
+ static void Add(Catch c){
+  if(!Last.Live(c.At))trips.Add(new Trip());
+  Last.Add(c);
+ }
+ static void Save(Catch c){
+  string file=Path.ChangeExtension(c.Shot,"xml");
+  using(var s=File.Create(file+".tmp"))xml.Serialize(s,c);
+  if(File.Exists(file)) File.Replace(file+".tmp",file,null);
+  else File.Move(file+".tmp",file);
+ }
+ static Window Layer(string body,int width,bool passive){
+  var w=(Window)XamlReader.Parse(@"<Window xmlns='http://schemas.microsoft.com/winfx/2006/xaml/presentation' WindowStyle='None' AllowsTransparency='True' Background='Transparent' Topmost='True' ShowInTaskbar='False' ResizeMode='NoResize' SizeToContent='Height' FontFamily='Segoe UI' FontSize='14' Foreground='#F4FAFF'>
+<Window.Resources>
+<Style TargetType='Button'><Setter Property='Background' Value='#88EAD6'/><Setter Property='Foreground' Value='#10252B'/><Setter Property='BorderThickness' Value='0'/><Setter Property='Padding' Value='12,7'/><Setter Property='FontWeight' Value='SemiBold'/></Style>
+<Style TargetType='TextBox'><Setter Property='Padding' Value='6'/></Style>
+</Window.Resources>
+<Border CornerRadius='19' BorderBrush='#537C9AA5' BorderThickness='1' Padding='20,16'>
+<Border.Background><LinearGradientBrush StartPoint='0,0' EndPoint='1,1'><GradientStop Color='#F215303A' Offset='0'/><GradientStop Color='#F309111F' Offset='1'/></LinearGradientBrush></Border.Background>
+<StackPanel>"+body+"</StackPanel></Border></Window>");
+  w.Width=width;
+  w.ShowActivated=!passive;
+  if(passive)w.SourceInitialized+=delegate{
+   var h=new WindowInteropHelper(w).Handle;
+   SetWindowLong(h,-20,GetWindowLong(h,-20)|0x8000020|0x80);
+  };
+  else {
+   w.WindowStartupLocation=WindowStartupLocation.CenterScreen;
+   w.PreviewKeyDown+=(s,e)=>{if(e.Key==System.Windows.Input.Key.Escape){
+    var viewer=Get<StackPanel>(w,"viewer");
+    if(viewer!=null && viewer.Visibility==Visibility.Visible)Get<Button>(w,"back").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+    else w.Close();
+    e.Handled=true;
+   }};
+   w.Closed+=delegate{panel=null;};
+  }
+  return w;
+ }
+ static T Get<T>(Window w,string id){return (T)w.FindName(id);}
+ [DllImport("user32.dll")] static extern bool DestroyIcon(IntPtr icon);
+ static Icon FishIcon(){
+  using(var bmp=new Bitmap(32,32))
+  using(var g=Graphics.FromImage(bmp))
+  using(var pen=new Pen(Color.FromArgb(119,240,211),2.6f)){
+   g.SmoothingMode=System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
+   g.FillEllipse(Brushes.MidnightBlue,0,0,32,32);
+   g.DrawBezier(pen,4,10,12,14,16,30,28,16);
+   g.DrawBezier(pen,4,22,12,18,16,2,28,16);
+   g.DrawLine(pen,4,10,4,22);
+   g.FillEllipse(Brushes.White,20,13,3,3);
+   IntPtr handle=bmp.GetHicon();
+   try{using(var icon=Icon.FromHandle(handle))return (Icon)icon.Clone();}
+   finally{DestroyIcon(handle);}
+  }
+ }
+ static bool clearing;
+ static int DeleteHistory(string root){
+  int failed=0;
+  foreach(string path in Directory.GetFiles(root)){
+   string name=Path.GetFileName(path);
+   if(!System.Text.RegularExpressions.Regex.IsMatch(name,@"^[a-f0-9]{32}\.(jpg|xml|xml\.tmp)$",System.Text.RegularExpressions.RegexOptions.IgnoreCase))continue;
+   try{File.Delete(path);}
+   catch(IOException){failed++;}
+   catch(UnauthorizedAccessException){failed++;}
+  }
+  return failed;
+ }
+ static async void ClearHistory(){
+  if(clearing)return;
+  clearing=true;
+  try{
+   while(busy)await System.Threading.Tasks.Task.Delay(50);
+   if(MessageBox.Show("Удалить все сессии, записи о продажах и снимки FishOver на этом компьютере? Цены сохранятся. Отменить удаление нельзя.","Очистить историю",MessageBoxButton.YesNo,MessageBoxImage.Warning,MessageBoxResult.No)!=MessageBoxResult.Yes)return;
+   if(panel!=null)panel.Close();
+   int failed=DeleteHistory(folder);
+   trips.Clear();current=null;missing=0;
+   toast.Hide();Refresh();
+   if(failed>0)MessageBox.Show("Не удалось удалить файлов: "+failed+". Повторите очистку.","FishOver");
+   else MessageBox.Show("История очищена.","FishOver");
+  }catch(Exception ex){MessageBox.Show(ex.Message,"Ошибка очистки");}
+  finally{clearing=false;}
+ }
+ static int RunTray(Application app){
+  using(var icon=FishIcon())
+  using(var menu=new System.Windows.Forms.ContextMenuStrip())
+  using(var tray=new System.Windows.Forms.NotifyIcon()){
+   menu.Items.Add("Журнал рыбалки",null,delegate{
+    if(panel==null)Open(History());else panel.Activate();
+   });
+   menu.Items.Add("Обновить цены",null,delegate{requested=true;hud.Show();});
+   var finish=menu.Items.Add("Завершить сессию",null,delegate{
+    if(!Last.Live(DateTime.UtcNow))return;
+    var last=Last.Last();
+    last.EndsSession=true;
+    try{Save(last);}
+    catch(Exception ex){last.EndsSession=false;MessageBox.Show(ex.Message,"Сессия не завершена");return;}
+    Refresh();
+   });
+   menu.Opening+=delegate{finish.Enabled=Last.Live(DateTime.UtcNow);};
+   menu.Items.Add("Очистить историю…",null,delegate{ClearHistory();});
+   menu.Items.Add(new System.Windows.Forms.ToolStripSeparator());
+   menu.Items.Add("Выход",null,delegate{app.Shutdown();});
+   tray.Text="FishOver • Рыбалка";
+   tray.Icon=icon;
+   tray.ContextMenuStrip=menu;
+   tray.Visible=true;
+   try{return app.Run();}
+   finally{tray.Visible=false;}
+  }
+ }
+ static void Init(){
+  hud=Layer(@"<Grid>
+<Path HorizontalAlignment='Left' VerticalAlignment='Center' Stroke='#71EAD1' StrokeThickness='2' StrokeLineJoin='Round' Data='M1,3 L9,8 Q20,-5 32,8 Q20,21 9,8 L1,13 Z M24,7 L24,9'/>
+<TextBlock Margin='44,0,0,0' FontWeight='Bold' FontSize='13'>РЫБАЛКА</TextBlock>
+<TextBlock Name='clock' HorizontalAlignment='Right' FontFamily='Consolas' FontSize='17' Foreground='#85EFD6'/></Grid>
+<TextBlock Name='auto' Foreground='#85EFD6' FontSize='12' Margin='0,8,0,0'>Ожидание игры</TextBlock>
+<TextBlock Name='state' Margin='0,15,0,1' Foreground='#ACC4D1'/>
+<Viewbox StretchDirection='DownOnly' HorizontalAlignment='Left'><TextBlock Name='sum' FontSize='31' FontWeight='SemiBold' Foreground='#87F0D4'/></Viewbox>
+<Grid Margin='0,9,0,12'><TextBlock Name='count' FontWeight='SemiBold'/><TextBlock Name='weight' HorizontalAlignment='Right'/></Grid>
+<TextBlock Name='paid' Foreground='#BAD1DB'/>
+<Border Height='1' Background='#354C5E' Margin='0,13'/>
+<Grid Name='keys' TextElement.FontSize='12'>
+<Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width='Auto'/></Grid.ColumnDefinitions>
+<Grid.RowDefinitions><RowDefinition Height='Auto'/><RowDefinition Height='Auto'/></Grid.RowDefinitions>
+<TextBlock>Записать улов</TextBlock><TextBlock Grid.Column='1' Foreground='#A9C6D4'>Ctrl + Shift + F8</TextBlock>
+<TextBlock Grid.Row='1' Margin='0,5,0,0'>Журнал</TextBlock><TextBlock Grid.Row='1' Grid.Column='1' Margin='0,5,0,0' Foreground='#A9C6D4'>Ctrl + Shift + F9</TextBlock>
+</Grid>",280,true);
+  toast=Layer("<TextBlock Name='info' TextAlignment='Center' Foreground='#88F1D9' FontWeight='SemiBold' FontSize='18' TextWrapping='Wrap'/>",420,true);
+  Refresh();
+ }
+ static void Refresh(){
+  var t=Last; var now=DateTime.UtcNow;
+  Get<TextBlock>(hud,"clock").Text=t.Duration(now);
+  Get<TextBlock>(hud,"state").Text=t.Count==0?"Ожидание первой рыбы":t.Live(now)?"Стоимость улова ≈":"Сессия завершена  ·  оценка";
+  Get<TextBlock>(hud,"sum").Text=t.Total;
+  Get<TextBlock>(hud,"count").Text="Поймано   "+t.Count;
+  Get<TextBlock>(hud,"weight").Text=(t.Sum(c=>(long)c.Grams)/1000m).ToString("0.###")+" кг";
+  Get<TextBlock>(hud,"paid").Text="Получено    "+Catch.Money(t.Sum(c=>c.Paid??0));
+  hud.Left=SystemParameters.PrimaryScreenWidth-hud.Width-24;
+  hud.Top=(SystemParameters.PrimaryScreenHeight-hud.ActualHeight)/2;
+  if(now>=until)toast.Hide();
+ }
+ static void Open(Window w){
+  panel=w; w.Show(); w.Activate();
+ }
+ static Window Entry(Catch c,Bitmap frame){
+  var w=Layer(@"<TextBlock FontSize='22' FontWeight='SemiBold'>Новый улов</TextBlock>
+<ComboBox Name='fish' Padding='7' Margin='0,16,0,10'/>
+<TextBlock>Тип улова</TextBlock><TextBox Name='kind' Margin='0,4,0,10'/>
+<TextBlock>Вес, г</TextBlock><TextBox Name='grams' Margin='0,4,0,10'/>
+<TextBlock>Цена за грамм, $</TextBlock><TextBox Name='rate' Margin='0,4,0,10'/>
+<TextBlock Name='preview' Foreground='#88EAD6' FontSize='20' Margin='0,4,0,14'/>
+<Button Name='ok' IsDefault='True'>Записать со снимком</Button>
+<TextBlock Margin='0,10,0,0' HorizontalAlignment='Center'>Esc   Отмена</TextBlock>",340,false);
+  var fish=Get<ComboBox>(w,"fish");
+  var grams=Get<TextBox>(w,"grams");var rate=Get<TextBox>(w,"rate");
+  fish.ItemsSource=prices.Keys.OrderBy(x=>x);
+  fish.SelectionChanged+=delegate{rate.Text=prices[(string)fish.SelectedItem].ToString();};
+  Action update=delegate{
+   decimal r; int g;
+   bool valid=int.TryParse(grams.Text.Replace(" ",""),out g)&&g>0;
+   c.Grams=g;
+   c.Rate=Number(rate.Text,out r)&&r>0?(decimal?)r:null;
+   Get<Button>(w,"ok").IsEnabled=valid&&(c.Rate.HasValue||rate.Text.Trim()=="");
+   Get<TextBlock>(w,"preview").Text=!valid?"Введите вес":c.Rate.HasValue?"≈ "+c.Estimate:"Цена неизвестна";
+  };
+  rate.TextChanged+=delegate{update();};grams.TextChanged+=delegate{update();};
+  fish.SelectedIndex=0;update();
+  w.Closed+=delegate{if(frame!=null)frame.Dispose();};
+  Get<Button>(w,"ok").Click+=delegate{
+   c.Name=(string)fish.SelectedItem;c.Kind=Get<TextBox>(w,"kind").Text.Trim();
+   try{
+    SaveShot(frame,Locate(frame),c.Shot);
+    Save(c);
+   }catch(Exception ex){MessageBox.Show(w,ex.Message);return;}
+   Add(c);if(Game())current=c;w.Close();Refresh();
+   Get<TextBlock>(toast,"info").Text=c.Name+"   ·   "+c.Grams+" г   ≈   "+c.Estimate;
+   until=DateTime.UtcNow.AddSeconds(6);
+   toast.Left=(SystemParameters.PrimaryScreenWidth-toast.Width)/2;
+   toast.Top=SystemParameters.PrimaryScreenHeight*.78;
+   toast.Show();
+  };
+  return w;
+ }
+ static bool Number(string s,out decimal x){
+  return decimal.TryParse(s.Replace(',','.'),NumberStyles.AllowDecimalPoint,CultureInfo.InvariantCulture,out x)&&x>=0&&x<=1000000000;
+ }
+ static Window History(){
+  var w=Layer(@"<StackPanel Name='listView'><Grid><TextBlock FontSize='23' FontWeight='SemiBold'>Журнал рыбалки</TextBlock><Button Name='exit' HorizontalAlignment='Right'>Закрыть   Esc</Button></Grid>
+<ScrollViewer Name='scroll' VerticalScrollBarVisibility='Auto' Margin='0,14,0,0'>
+<StackPanel Name='sessions'><DataGrid Name='rows' Height='260' AutoGenerateColumns='False' IsReadOnly='True' SelectionMode='Extended' HeadersVisibility='Column' Background='#132434' RowBackground='#192E3D' AlternatingRowBackground='#203848' Foreground='White' GridLinesVisibility='None' RowHeight='32' BorderThickness='0'>
+<DataGrid.ColumnHeaderStyle><Style TargetType='DataGridColumnHeader'><Setter Property='Background' Value='#304959'/><Setter Property='Padding' Value='0,6'/><Setter Property='Foreground' Value='White'/></Style></DataGrid.ColumnHeaderStyle>
+<DataGrid.Columns>
+<DataGridTextColumn Header='Время' Binding='{Binding Time}' Width='88'/>
+<DataGridTextColumn Header='Рыба' Binding='{Binding Name}' Width='*'/>
+<DataGridTextColumn Header='Тип улова' Binding='{Binding Kind}' Width='167'/>
+<DataGridTextColumn Header='Граммы' Binding='{Binding Weight}' Width='85'/>
+<DataGridTextColumn Header='Оценка' Binding='{Binding Estimate}' Width='125'/>
+<DataGridTextColumn Header='Получено' Binding='{Binding Sale}' Width='125'/>
+</DataGrid.Columns></DataGrid></StackPanel></ScrollViewer>
+<StackPanel Orientation='Horizontal' Margin='0,16,0,0'>
+<Button Name='shot'>Снимок</Button><Button Name='species' Margin='8,0'>Этот вид</Button><Button Name='all'>Все непроданные</Button><TextBlock Name='selected' Width='184' Margin='16,6,0,0'>Выделено: 0</TextBlock><TextBox Name='amount' Width='108'/><Button Name='save' Margin='10,0,0,0'>Сохранить</Button></StackPanel></StackPanel>
+<StackPanel Name='viewer' Visibility='Collapsed'>
+<Grid Margin='0,0,0,10'><TextBlock Name='caption' FontSize='18' VerticalAlignment='Center'/><Button Name='back' HorizontalAlignment='Right'>Назад   Esc</Button></Grid>
+<Image Name='pic' Stretch='Uniform'/>
+</StackPanel>",910,false);
+  var sessions=Get<StackPanel>(w,"sessions");var rows=Get<DataGrid>(w,"rows");
+  var amount=Get<TextBox>(w,"amount");
+  Get<Button>(w,"exit").Click+=delegate{w.Close();};
+  Get<ScrollViewer>(w,"scroll").Height=Math.Max(180,Math.Min(490,SystemParameters.PrimaryScreenHeight-205));
+  rows.Visibility=Visibility.Collapsed;
+  var headers=new Dictionary<Trip,Button>();
+  Trip expanded=null;
+  Action summary=delegate{
+   var now=DateTime.UtcNow;
+   foreach(var pair in headers){
+    var t=pair.Key;
+    var start=t[0].At.ToLocalTime().AddMinutes(-2);
+    var end=t.Last().At.ToLocalTime();
+    var stop=t.Live(now)?"идёт":end.ToString(start.Date==end.Date?"HH:mm":"dd.MM HH:mm");
+    var fields=new[]{expanded==t?"−":"+",start.ToString("dd.MM.yyyy"),start.ToString("HH:mm")+" – "+stop,t.Duration(now),t.Count.ToString(),(t.Sum(x=>(long)x.Grams)/1000m).ToString("0.###"),t.Total,Catch.Money(t.Sum(x=>x.Paid??0))};
+    var grid=(Grid)pair.Value.Content;
+    for(int i=0;i<fields.Length;i++)((TextBlock)grid.Children[i]).Text=fields[i];
+   }
+  };
+  Func<string[],Grid> makeGrid=labels=>{
+   var grid=new Grid();
+   int[] widths={36,102,156,100,54,78,151,145};
+   for(int i=0;i<widths.Length;i++){
+    grid.ColumnDefinitions.Add(new ColumnDefinition{Width=new GridLength(widths[i])});
+    var text=new TextBlock{Text=labels[i],FontSize=13};
+    Grid.SetColumn(text,i);grid.Children.Add(text);
+   }
+   return grid;
+  };
+  var titles=makeGrid(new[]{"","Дата","Начало – конец","Длительность","Рыб","Вес, кг","Оценка","Получено"});
+  titles.Margin=new Thickness(10,4,0,10);
+  sessions.Children.Add(titles);
+  if(trips.Count==0)sessions.Children.Add(new TextBlock{Text="Пока нет записей. Ctrl + Shift + F8 — записать улов."});
+  Action<bool> selectGroup=same=>{
+   if(expanded==null)return;
+   var fish=rows.SelectedItem as Catch;
+   if(same&&fish==null){MessageBox.Show(w,"Выберите рыбу в таблице");return;}
+   var group=expanded.Where(x=>!x.Paid.HasValue&&(!same||x.Name==fish.Name)).ToList();
+   rows.UnselectAll();
+   foreach(var item in group)rows.SelectedItems.Add(item);
+   if(group.Count==0)MessageBox.Show(w,"Нет непроданных рыб в этой группе.");
+  };
+  Get<Button>(w,"species").Click+=delegate{selectGroup(true);};
+  Get<Button>(w,"all").Click+=delegate{selectGroup(false);};
+  rows.SelectionChanged+=delegate{
+   var c=rows.SelectedItem as Catch;
+   amount.Text=c==null||rows.SelectedItems.Count>1?"":c.Paid.ToString();
+   Get<TextBlock>(w,"selected").Text="Выбрано: "+rows.SelectedItems.Count+"   ·   Сумма, $";
+   Get<Button>(w,"shot").IsEnabled=Get<Button>(w,"save").IsEnabled=amount.IsEnabled=c!=null;
+  };
+  Get<Button>(w,"shot").IsEnabled=Get<Button>(w,"save").IsEnabled=amount.IsEnabled=false;
+  foreach(var session in trips.AsEnumerable().Reverse()){
+   var header=new Button{Content=makeGrid(new string[8]),Tag=session,Margin=new Thickness(0,2,0,2),Padding=new Thickness(10,11,0,11),HorizontalContentAlignment=HorizontalAlignment.Left};
+   header.Background=new System.Windows.Media.SolidColorBrush(System.Windows.Media.Color.FromRgb(29,55,66));
+   header.MouseEnter+=delegate{header.Foreground=System.Windows.Media.Brushes.Black;};
+   header.MouseLeave+=delegate{header.Foreground=System.Windows.Media.Brushes.Aquamarine;};
+   header.Foreground=System.Windows.Media.Brushes.Aquamarine;
+   headers.Add(session,header);sessions.Children.Add(header);
+   header.Click+=delegate{
+    rows.ItemsSource=null;
+    expanded=expanded==session?null:session;
+    rows.Visibility=expanded==null?Visibility.Collapsed:Visibility.Visible;
+    if(expanded!=null){
+     sessions.Children.Remove(rows);
+     sessions.Children.Insert(sessions.Children.IndexOf(header)+1,rows);
+     rows.ItemsSource=session.AsEnumerable().Reverse().ToList();
+     rows.SelectedIndex=0;
+     rows.Height=Math.Min(260,42+session.Count*32.0);
+     rows.BringIntoView();
+    }
+    summary();
+   };
+  }
+  summary();
+  if(Last.Live(DateTime.UtcNow))headers[Last].RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+  var clock=new DispatcherTimer{Interval=TimeSpan.FromSeconds(1)};
+  clock.Tick+=delegate{summary();};
+  w.Loaded+=delegate{clock.Start();};
+  w.Closed+=delegate{clock.Stop();};
+  Get<Button>(w,"save").Click+=delegate{
+   var c=rows.SelectedItem as Catch;if(c==null)return;
+   var group=rows.SelectedItems.Cast<Catch>().ToList();
+   decimal p;if(!Number(amount.Text,out p)||p!=Math.Round(p,2)){MessageBox.Show(w,"Введите сумму с точностью до цента");return;}
+   if(group.Count>1){
+    string rule=group.All(x=>x.Value>0)?"по стоимости улова":"по весу, поскольку есть рыба без цены";
+    string warning=group.Any(x=>x.Paid.HasValue)?" Уже записанные суммы будут заменены.":"";
+    if(MessageBox.Show(w,"Распределить "+Catch.Money(p)+" между "+group.Count+" рыбами "+rule+"?"+warning,"Групповая продажа",MessageBoxButton.YesNo)!=MessageBoxResult.Yes)return;
+   }
+   try{SaveGroup(group,p);}catch(Exception ex){MessageBox.Show(w,ex.Message);return;}
+   rows.Items.Refresh();summary();Refresh();
+  };
+  var viewer=Get<StackPanel>(w,"viewer");
+  var list=Get<StackPanel>(w,"listView");
+  var pic=Get<System.Windows.Controls.Image>(w,"pic");
+  var back=Get<Button>(w,"back");
+  var shot=Get<Button>(w,"shot");
+  Action<bool> toggle=show=>{
+   list.Visibility=show?Visibility.Collapsed:Visibility.Visible;
+   viewer.Visibility=show?Visibility.Visible:Visibility.Collapsed;
+   w.Width=show?SystemParameters.PrimaryScreenWidth*.9:910;
+   w.UpdateLayout();
+   w.Left=(SystemParameters.PrimaryScreenWidth-w.Width)/2;
+   w.Top=Math.Max(0,(SystemParameters.PrimaryScreenHeight-w.ActualHeight)/2);
+   if(show)back.Focus();
+   else {pic.Source=null;rows.Focus();}
+  };
+  back.Click+=delegate{toggle(false);};
+  Action openShot=delegate{
+   var c=rows.SelectedItem as Catch;
+   if(c==null)return;
+   try{
+    var image=new System.Windows.Media.Imaging.BitmapImage();
+    using(var file=File.OpenRead(c.Shot)){
+     image.BeginInit();
+     image.CacheOption=System.Windows.Media.Imaging.BitmapCacheOption.OnLoad;
+     image.StreamSource=file;
+     image.EndInit();
+    }
+    pic.MaxHeight=SystemParameters.PrimaryScreenHeight*.8;
+    pic.Source=image;
+    Get<TextBlock>(w,"caption").Text=c.Time+"    "+c.Name+"    ·    "+c.Kind+"    ·    "+c.Weight+" г";
+    toggle(true);
+   }catch(Exception ex){MessageBox.Show(w,ex.Message,"Не удалось открыть снимок");}
+  };
+  shot.Click+=delegate{openShot();};
+  rows.MouseDoubleClick+=(sender,e)=>{
+   if(ItemsControl.ContainerFromElement(rows,e.OriginalSource as DependencyObject) is DataGridRow)openShot();
+  };
+  rows.PreviewKeyDown+=(sender,e)=>{
+   if(e.Key==System.Windows.Input.Key.Enter){e.Handled=true;openShot();}
+  };
+  return w;
+ }
+ static IntPtr Key(IntPtr h,int msg,IntPtr id,IntPtr data,ref bool handled){
+  if(clearing||msg!=0x312)return IntPtr.Zero;
+  handled=true;
+  try{
+   int k=id.ToInt32();
+   if(k==11)Application.Current.Shutdown();
+   else if(panel!=null){if(panel.IsEnabled)panel.Close();}
+   else if(k==9)Open(History());
+   else if(k==10){if(hud.IsVisible){hud.Hide();toast.Hide();}else hud.Show();}
+   else if(k==8 && current==null && !busy){
+    var c=new Catch{At=DateTime.UtcNow,Shot=Path.Combine(folder,Guid.NewGuid()+".jpg")};
+    var b=System.Windows.Forms.Screen.PrimaryScreen.Bounds;
+    var frame=new Bitmap(b.Width,b.Height);
+    using(var g=Graphics.FromImage(frame))g.CopyFromScreen(0,0,0,0,b.Size);
+    Open(Entry(c,frame));
+   }
+  }catch(Exception ex){MessageBox.Show(ex.Message);}
+  return IntPtr.Zero;
+ }
+ [STAThread] static int Main(string[] args){
+  bool test=args.Contains("--test");
+  try{
+   bool first;
+   using(var guard=new System.Threading.Mutex(true,test?"FishOverTest":"FishOverHUD",out first)){
+    if(!first)return 1;
+    CultureInfo.CurrentCulture=new CultureInfo("ru-RU");
+    var app=new Application{ShutdownMode=ShutdownMode.OnExplicitShutdown};
+    foreach(var line in File.ReadAllLines(Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"prices.csv"))){
+     var a=line.Split(';');decimal r;
+     prices.Add(a[0],Number(a[1],out r)?(decimal?)r:null);
+    }
+    if(test){
+     if(args.Length>2 && args[1]=="--journal"){
+      foreach(var file in Directory.GetFiles(args[2],"*.xml"))
+       using(var input=File.OpenRead(file))Add((Catch)xml.Deserialize(input));
+      var journal=History();
+      var grid=Get<DataGrid>(journal,"rows");
+      int checkedCount=0;
+      foreach(var session in trips){
+       var header=Get<StackPanel>(journal,"sessions").Children.OfType<Button>().Single(x=>x.Tag==session);
+       if(grid.Visibility!=Visibility.Visible||!session.Contains(grid.SelectedItem as Catch))header.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+       if(session.Any(x=>!x.Paid.HasValue))Get<Button>(journal,"all").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+       if(session.Any(x=>!x.Paid.HasValue)&&grid.SelectedItems.Count!=session.Count(x=>!x.Paid.HasValue))throw new Exception("group selection");
+       grid.UnselectAll();
+       foreach(var item in session){
+        grid.SelectedItem=item;
+        if(string.IsNullOrEmpty(item.Name))throw new Exception("Missing name");
+        Get<Button>(journal,"shot").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        if(Get<System.Windows.Controls.Image>(journal,"pic").Source==null)throw new Exception("Missing image");
+        Get<Button>(journal,"back").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        checkedCount++;
+       }
+      }
+      return checkedCount>=4?0:1;
+     }
+     if(args.Length>1 && args[1]=="--market"){
+      File.WriteAllText("market.log","");
+      foreach(var pathArg in args.Skip(2))using(var b=new Bitmap(pathArg))File.AppendAllText("market.log","Count "+Market(b,true).Count+Environment.NewLine);
+      return 0;
+     }
+     if(args.Length>1)Probe(args[1]);
+     var at=DateTime.UtcNow;
+     Add(new Catch{At=at,Rate=2.21m,Grams=1000,Name="Токсичный окунь"});
+     if(Last.Duration(at)!="00:02:00"||Last.Sum(x=>x.Value)!=2210)throw new Exception("price");
+     Add(new Catch{At=at.AddMinutes(59)});
+     if(Last.Duration(at.AddMinutes(119))!="01:01:00")throw new Exception("duration");
+     Add(new Catch{At=at.AddMinutes(119)});
+     if(trips.Count!=2)throw new Exception("split");
+     var batch=new List<Catch>{new Catch{Grams=100,Rate=1},new Catch{Grams=100,Rate=2}};
+     Distribute(batch,100);
+     if(batch[0].Paid!=33.33m||batch.Sum(x=>x.Paid)!=100)throw new Exception("distribution");
+     batch[1].Rate=null;Distribute(batch,100.01m);
+     if(batch[0].Paid!=50.01m||batch.Sum(x=>x.Paid)!=100.01m)throw new Exception("weight");
+     foreach(var x in batch)x.Shot=Path.Combine(Path.GetTempPath(),Guid.NewGuid()+".jpg");
+     SaveGroup(batch,45.55m);
+     decimal check=0;
+     foreach(var x in batch){
+      var tmp=Path.ChangeExtension(x.Shot,"xml");
+      using(var stream=File.OpenRead(tmp))check+=((Catch)xml.Deserialize(stream)).Paid.Value;
+      File.Delete(tmp);
+     }
+     if(check!=45.55m)throw new Exception("batch persistence");
+     var sandbox=Directory.CreateDirectory(Path.Combine(Path.GetTempPath(),Guid.NewGuid().ToString("N")));
+     string prefix=Path.Combine(sandbox.FullName,Guid.NewGuid().ToString("N"));
+     foreach(string ext in new[]{".xml",".jpg",".xml.tmp"})File.WriteAllText(prefix+ext,"test");
+     string keep=Path.Combine(sandbox.FullName,"market.csv");
+     File.WriteAllText(keep,"test");
+     if(DeleteHistory(sandbox.FullName)!=0||sandbox.GetFiles().Length!=1||!File.Exists(keep))throw new Exception("history cleanup");
+     File.Delete(keep);sandbox.Delete();
+     Init();History();Entry(new Catch(),null);
+     using(var icon=FishIcon()){if(icon.Width==0)throw new Exception("Tray icon");}
+     var keys=Get<Grid>(hud,"keys");
+     keys.LayoutTransform=new System.Windows.Media.ScaleTransform(1.5,1.5);
+     keys.Measure(new System.Windows.Size(357,150));
+     keys.Arrange(new Rect(0,0,357,150));
+     foreach(TextBlock cell in keys.Children){
+      double available=cell.ActualWidth;
+      cell.Measure(new System.Windows.Size(double.PositiveInfinity,150));
+      if(cell.DesiredSize.Width>available+1)throw new Exception("Shortcut overflow");
+     }
+     var record=trips[0][0];
+     record.Shot=Path.Combine(Path.GetTempPath(),Guid.NewGuid()+".jpg");
+     Save(record);record.Kind="Трофейный улов";record.EndsSession=true;record.Paid=2150;Save(record);
+     string path=Path.ChangeExtension(record.Shot,"xml");
+     using(var stream=File.OpenRead(path)){
+      var saved=(Catch)xml.Deserialize(stream);
+      trips.Clear();Add(saved);
+      if(Last.Live(saved.At)||Last.Duration(saved.At.AddMinutes(10))!="00:02:00")throw new Exception("manual end");
+      Add(new Catch{At=saved.At.AddSeconds(5)});
+      if(trips.Count!=2)throw new Exception("manual split");
+      if(saved.Value!=2210||saved.Paid!=2150||saved.Kind!=record.Kind)throw new Exception("storage");
+     }
+     File.Delete(path);
+     return 0;
+    }
+    Directory.CreateDirectory(folder);
+    if(File.Exists(MarketFile))foreach(var line in File.ReadAllLines(MarketFile)){
+     var fields=line.Split(';');decimal rate;
+     if(fields.Length==2&&prices.ContainsKey(fields[0])&&Number(fields[1],out rate))prices[fields[0]]=rate;
+    }
+    var all=new List<Catch>();
+    foreach(var file in Directory.GetFiles(folder,"*.xml"))
+     using(var s=File.OpenRead(file)){var c=(Catch)xml.Deserialize(s);c.Shot=Path.ChangeExtension(file,"jpg");all.Add(c);}
+    foreach(var c in all.OrderBy(x=>x.At))Add(c);
+    Init();hud.Show();Refresh();
+    var h=new WindowInteropHelper(hud).Handle;
+    HwndSource.FromHwnd(h).AddHook(Key);
+    for(int i=8;i<=11;i++)if(!RegisterHotKey(h,i,0x4006,111+i))throw new Exception("Занята комбинация Ctrl + Shift + F"+i);
+    var timer=new DispatcherTimer{Interval=TimeSpan.FromSeconds(1)};
+    timer.Tick+=delegate{Refresh();};timer.Start();
+    var scanner=new DispatcherTimer{Interval=TimeSpan.FromMilliseconds(450)};
+    scanner.Tick+=Scan;scanner.Start();
+    return RunTray(app);
+   }
+  }catch(Exception e){if(test)File.WriteAllText("test-error.log",e.ToString());else MessageBox.Show(e.Message,"FishOver");return 1;}
+ }
+}
+
+
+
+
+
+
+
+
+
+
+
+
+
+
