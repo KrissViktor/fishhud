@@ -86,19 +86,35 @@ partial class Fish {
  static string Clean(string s){return s.ToLowerInvariant().Replace('ё','е').Trim();}
  static Catch ParseCard(Bitmap b,Rectangle r){
   if(!Clean(Field(b,r,40,40,465,80)).Contains("поймали рыбу"))return null;
-  var line=Clean(Field(b,r,90,550,630,65));
-  var m=Regex.Match(line,@"^(.+?)\s+(\d{1,4}[.,]\d{1,3})$");
-  if(!m.Success&&r.Width<700){
-   line=Clean(Field(b,r,90,550,630,65,3));
-   m=Regex.Match(line,@"^(.+?)\s+(\d{1,4}[.,]\d{1,3})$");
+  string name=null, compact=null;
+  decimal kg=0;
+  foreach(int zoom in new[]{0,3,4,2}){
+   var line=Clean(Field(b,r,90,550,630,65,zoom));
+   var m=Regex.Match(line,@"^(.+?)\s+(\d{1,4}[.,]\d{1,3}|\d{3,5})$");
+   if(!m.Success)continue;
+   string fish=prices.Keys.FirstOrDefault(x=>Clean(x)==m.Groups[1].Value);
+   if(fish==null)continue;
+   name=fish;
+   string weight=m.Groups[2].Value;
+   if(weight.Contains(".")||weight.Contains(",")){
+    if(Number(weight,out kg)&&kg>0)break;
+   }else{
+    // A small decimal point can vanish. Confirm digits in the weight-only crop.
+    string digits=Field(b,r,605,550,115,65,4).Trim();
+    if(digits.Replace(".","").Replace(",","")==weight){
+     compact=weight;
+     break;
+    }
+   }
   }
-  if(!m.Success)return null;
-  string name=prices.Keys.FirstOrDefault(x=>Clean(x)==m.Groups[1].Value);
-  decimal kg;
-  if(name==null||!Number(m.Groups[2].Value,out kg)||kg<=0||kg>9999)return null;
+  if(compact!=null)kg=int.Parse(compact)/100m;
+  if(name==null||kg<=0||kg>9999)return null;
   string badge=Field(b,r,115,192,365,51);
   var label=Regex.Match(badge,@"[А-Яа-яЁё -]+?улов",RegexOptions.IgnoreCase);
-  if(!label.Success&&r.Width<700)label=Regex.Match(Field(b,r,115,187,190,65,2),@"[А-Яа-яЁё -]+?улов",RegexOptions.IgnoreCase);
+  if(r.Width<700){
+   var small=Regex.Match(Field(b,r,115,187,190,65,2),@"[А-Яа-яЁё -]+?улов",RegexOptions.IgnoreCase);
+   if(small.Success&&small.Value.Trim().Length>label.Value.Trim().Length)label=small;
+  }
   var kind=label.Success?label.Value.Trim():Regex.Replace(badge,@"[^А-Яа-яЁё -].*$","").Trim();
   if(kind.Length>0)kind=char.ToUpper(kind[0])+kind.Substring(1);
   var c=new Catch{Name=name,Rate=prices[name],Kind=kind.Length>2?kind:"Не распознано",Grams=(int)(kg*1000),Approx=true};
@@ -229,7 +245,7 @@ partial class Fish {
     return;
    }
    missing=0;
-   if(c==null){Get<System.Windows.Controls.TextBlock>(hud,"auto").Text="Не удалось прочитать · ручной ввод F8";return;}
+   if(c==null){Get<System.Windows.Controls.TextBlock>(hud,"auto").Text="Не прочитано · Ctrl+Shift+F8";return;}
    if(current==null){current=c;Add(c);Refresh();}
    if(!hud.IsVisible||panel!=null||!Game())return;
    Get<System.Windows.Controls.TextBlock>(toast,"info").Text=c.Name+"   ·   "+c.Weight+" г   ·   "+(c.Rate.HasValue?"≈ "+c.Estimate:"нет цены");
@@ -245,13 +261,3 @@ partial class Fish {
   }finally{busy=false;}
  }
 }
-
-
-
-
-
-
-
-
-
-
