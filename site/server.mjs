@@ -11,6 +11,9 @@ const digest=s=>createHash('sha256').update(s).digest('hex')
 const db=new DatabaseSync(process.env.HUD_DB||'hud.sqlite')
 db.exec('PRAGMA foreign_keys=ON; CREATE TABLE IF NOT EXISTS owners(id INTEGER PRIMARY KEY AUTOINCREMENT, hash TEXT UNIQUE, nick TEXT, job TEXT, seen INTEGER); CREATE TABLE IF NOT EXISTS events(owner INTEGER REFERENCES owners ON DELETE CASCADE,id TEXT, day TEXT,job TEXT,label TEXT,pay INTEGER,quantity REAL,seconds INTEGER,photo BLOB,PRIMARY KEY(owner,id))')
 const sql=s=>db.prepare(s)
+for(const col of ['sessionStart','clock']){
+ if(!sql('PRAGMA table_info(events)').all().some(c=>c.name===col))db.exec('ALTER TABLE events ADD COLUMN '+col+' TEXT')
+}
 if(!sql('PRAGMA table_info(owners)').all().some(c=>c.name==='staticId'))db.exec('ALTER TABLE owners ADD COLUMN staticId TEXT')
 db.exec('CREATE UNIQUE INDEX IF NOT EXISTS static_owner ON owners(staticId)')
 function canonical(id){
@@ -78,7 +81,7 @@ const server=createServer(async(req,res)=>{
   if(!session||session.end<Date.now()||!live(session.id))return send(401)
   if(path==='/data')return send(200,{
    owners:sql('SELECT id,nick,job,seen,staticId FROM owners WHERE seen>0 OR EXISTS(SELECT 1 FROM events WHERE owner=owners.id)').all(),
-   rows:sql('SELECT owner,id,day,job,label,pay,quantity,seconds,photo IS NOT NULL AS shot FROM events ORDER BY day DESC').all(),
+   rows:sql('SELECT owner,id,day,job,label,pay,quantity,seconds,sessionStart,clock,photo IS NOT NULL AS shot FROM events ORDER BY day DESC,sessionStart DESC,clock DESC').all(),
    prices:sql('SELECT * FROM prices ORDER BY name').all(),
    changes:sql('SELECT * FROM price_log WHERE changed>? ORDER BY changed DESC').all(Date.now()-day),
    now:Date.now()
@@ -126,7 +129,7 @@ const server=createServer(async(req,res)=>{
  if(number&&((bound&&number!==bound)||sql('SELECT id FROM owners WHERE staticId=? AND id<>?').get(number,owner)))return send(409,{error:'static_conflict'})
  const original=new Map()
  if(!live(owner))clear(owner)
- const put=sql('INSERT INTO events(owner,id,day,job,label,pay,quantity,seconds) VALUES(?,?,?,?,?,?,?,?) ON CONFLICT(owner,id) DO UPDATE SET pay=excluded.pay,label=excluded.label,quantity=excluded.quantity,seconds=excluded.seconds')
+ const put=sql('INSERT INTO events(owner,id,day,job,label,pay,quantity,seconds,sessionStart,clock) VALUES(?,?,?,?,?,?,?,?,?,?) ON CONFLICT(owner,id) DO UPDATE SET pay=excluded.pay,label=excluded.label,quantity=excluded.quantity,seconds=excluded.seconds,sessionStart=coalesce(excluded.sessionStart,events.sessionStart),clock=coalesce(excluded.clock,events.clock)')
  db.exec('BEGIN')
  try{
   sql('UPDATE owners SET nick=?,job=?,seen=?,staticId=coalesce(staticId,?) WHERE id=?').run(body.who,body.job,Date.now(),number,owner)
@@ -134,7 +137,10 @@ const server=createServer(async(req,res)=>{
    const id=canonical(e.id)
    if(body.shots && e.job!=='drive' && e.hasPhoto!==false)original.set(id,e.id)
    if(!/^[ftd][a-f0-9]{1,40}$/.test(id)||!/^\d{4}-\d\d-\d\d$/.test(e.day)||!['truck','fish','drive'].includes(e.job)||!clean(e.label)||![e.pay,e.quantity,e.seconds].every(Number.isFinite))throw Error()
-   put.run(owner,id,e.day,e.job,e.label,Math.round(e.pay*100),e.quantity,e.seconds)
+   if(e.sessionStart!=null||e.clock!=null){
+    if(!clean(e.sessionStart)||!clean(e.clock)||!/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d$/.test(e.sessionStart)||!/^\d\d:\d\d:\d\d$/.test(e.clock))throw Error()
+   }
+   put.run(owner,id,e.day,e.job,e.label,Math.round(e.pay*100),e.quantity,e.seconds,e.sessionStart??null,e.clock??null)
   }
   if(!body.shots)sql('UPDATE events SET photo=NULL WHERE owner=? AND photo IS NOT NULL').run(owner)
   db.exec('COMMIT')

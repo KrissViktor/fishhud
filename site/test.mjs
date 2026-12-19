@@ -19,7 +19,8 @@ try{
  const info={staticId:'123456',who:'Example User',job:'Рыбалка',shots:true,open:true,data:[row]}
  assert.equal((await fetch(base+'/data')).status,401)
  assert.equal((await post('/sync',info,'wrong')).status,401)
- const {ticket,need}=await (await post('/sync',info)).json()
+ const timing={sessionStart:'2026-12-19T19:07:02',clock:'19:44:41'}
+ const {ticket,need}=await (await post('/sync',{...info,data:[{...row,...timing}]})).json()
  assert.equal(need,row.id)
  await post('/image',{id:need,bytes:'/9j/2Q=='})
  const login=await post('/login',{ticket},'')
@@ -33,6 +34,8 @@ try{
  assert.equal(data.owners[0].staticId,'123456')
  assert.equal((await post('/sync',{...info,staticId:'654321'})).status,409)
  assert.equal(data.rows.length,1);assert.equal(data.rows[0].pay,1523)
+ assert.equal(data.rows[0].sessionStart,timing.sessionStart)
+ assert.equal(data.rows[0].clock,timing.clock)
  const photo=await get('/photo/1/f1234567800004000abcd0123456789ab')
  assert.equal(photo.status,200)
  assert.equal(photo.headers.get('content-type'),'image/jpeg')

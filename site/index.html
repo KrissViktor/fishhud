@@ -2,6 +2,10 @@
 <title>FishHUD · Смена</title>
 <style>
 *{box-sizing:border-box}body{margin:0;background:#09151c;color:#eaf4f5;font:15px/1.5 "Segoe UI",sans-serif}main{max-width:1120px;padding:36px 5%;margin:auto}header,nav,.line{display:flex;align-items:center;gap:14px;flex-wrap:wrap}header{justify-content:space-between;border-bottom:1px solid #26404a;padding-bottom:24px}b,em{color:#7fe6cb;font-style:normal}header b{font-size:21px}span,small{color:#a7bec7}h1{font-size:clamp(28px,5vw,46px);margin:38px 0 16px;letter-spacing:-.04em}h2{font-size:19px;margin-top:30px}article{padding:18px 22px;background:#102732;border:1px solid #20404b;border-radius:16px;min-width:215px;flex:1}article strong{display:block;font-size:19px}.line{padding:14px 0;border-bottom:1px solid #213943}.line strong{flex:1;min-width:160px}button,select,input{font:inherit;background:#183642;border:1px solid #31515b;border-radius:9px;color:white;padding:8px 13px;color-scheme:dark}button{cursor:pointer}button:hover,button.active{background:#80edd0;color:#09221e}#board{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:18px}#board article{min-width:0}#board .line strong{min-width:90px}dialog{background:#102732;border:none;border-radius:15px;max-width:95vw}dialog::backdrop{background:#020a10d9}img{display:block;max-height:75vh;max-width:85vw;margin:10px auto}summary{cursor:pointer;font-weight:600;padding:12px 0}details{border-bottom:1px solid #27434c}nav{margin:20px 0}
+#history details details{margin:4px 0 12px 12px;padding:0 16px;background:#102732;border-left:3px solid #31515b;border-radius:8px}
+#history details details[open]{border-left-color:#7fe6cb}
+#history summary::marker{color:#7fe6cb}
+#history time{font-variant-numeric:tabular-nums;color:#a7bec7}
 </style>
 <main><header><b>◈ &nbsp; FishHUD</b><span id="status">Проверка доступа…</span></header>
 <section id="locked"><h1>Вход через оверлей</h1><p>Запустите FishHUD и выберите в трее «Сайт → Открыть сайт».</p></section>

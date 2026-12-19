@@ -13,6 +13,7 @@ using System.Collections.Generic;
 
 class Activity {
  public string id,day,job,label;
+ public string sessionStart,clock;
  public decimal pay,quantity;
  public int seconds;
  [ScriptIgnore] public string file;
@@ -59,8 +60,10 @@ partial class Fish {
  }
  static List<Activity> Events(){
   var data=driver.Reports().ToList();
-  foreach(var c in trips.SelectMany(t=>t)){
+  foreach(var t in trips)foreach(var c in t){
    data.Add(new Activity{id="f"+Path.GetFileNameWithoutExtension(c.Shot).Replace("-",""),day=c.At.ToLocalTime().ToString("yyyy-MM-dd"),job="fish",quantity=c.Grams,label=c.Name+" · "+c.Weight+" г · "+c.Kind,pay=c.Paid??0,file=c.Shot});
+   data.Last().sessionStart=t[0].At.ToLocalTime().ToString("yyyy-MM-dd'T'HH:mm:ss",System.Globalization.CultureInfo.InvariantCulture);
+   data.Last().clock=c.At.ToLocalTime().ToString("HH:mm:ss",System.Globalization.CultureInfo.InvariantCulture);
   }
   return data;
  }

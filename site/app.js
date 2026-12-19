@@ -56,12 +56,22 @@ function historyRows(){
  if(!list.length)add(root,'span','Записей нет')
  for(const [day,group] of Object.entries(Object.groupBy(list,r=>r.day))){
   const d=add(root,'details');d.dataset.day=day;d.open=opened.includes(day)
-  add(d,'summary',day.split('-').reverse().join('.')+'   ·   '+group.length+' записей   ·   '+money(group.reduce((a,b)=>a+b.pay,0)))
-  for(const r of group){
-   const line=add(d,'div','','line')
-   add(line,'span',jobs[r.job]);add(line,'strong',display(r.owner))
+  const sessions=Object.groupBy(group,r=>[day,r.owner,r.job,r.sessionStart||'legacy'].join('/'))
+  const known=Object.values(sessions).filter(rows=>rows[0].sessionStart).length
+  const total=rows=>money(rows.reduce((sum,r)=>sum+r.pay,0))
+  add(d,'summary',[day.split('-').reverse().join('.'),known?'Сессий: '+known:'','Записей: '+group.length,total(group)].filter(Boolean).join('   ·   '))
+  for(const [key,rows] of Object.entries(sessions)){
+   const first=rows.at(-1),last=rows[0]
+   const s=add(d,'details');s.dataset.day=key;s.open=opened.includes(key)
+   const title=first.sessionStart?'Сессия '+first.clock+' – '+last.clock:first.job==='fish'?'Без данных о сессии':'За день'
+   const summary=add(s,'summary',[title,jobs[first.job],display(first.owner),'Записей: '+rows.length].join('   ·   '))
+   if(first.job!=='drive')add(summary,'b','   ·   '+total(rows))
+   for(const r of rows){
+   const line=add(s,'div','','line')
+   if(r.clock)add(line,'time',r.clock)
    add(line,'span',r.label);if(r.job!=='drive')add(line,'b',money(r.pay))
    if(r.shot)add(line,'button','Снимок').onclick=()=>{el('photo').src='/photo/'+r.owner+'/'+r.id;el('modal').showModal()}
+   }
   }
  }
 }
