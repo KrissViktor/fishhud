@@ -5,7 +5,7 @@ using System.Diagnostics;
 using System.Security.Cryptography;
 using System.Windows;
 using System.Reflection;
-[assembly: AssemblyVersion("6.0.0.0")]
+[assembly: AssemblyVersion("6.0.1.0")]
 partial class Fish {
  static readonly Version Build=Assembly.GetExecutingAssembly().GetName().Version;
  const string Source="https://raw.githubusercontent.com/KrissViktor/fishhud/main/";
@@ -73,4 +73,3 @@ partial class Fish {
   }finally{if(temp!=null&&File.Exists(temp))try{File.Delete(temp);}catch(IOException){}}
  }
 }
-

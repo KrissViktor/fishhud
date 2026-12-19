@@ -42,12 +42,14 @@ partial class Overlay {
  }
 }
 partial class Fish {
+ static bool directSite;
  static string url,key,status="Отключено";
  static bool enabled,pictures,sending;
  static string Config {get{return Path.Combine(folder,"site.txt");}}
  static readonly JavaScriptSerializer json=new JavaScriptSerializer{MaxJsonLength=8000000};
  static string Send(string endpoint,object payload){
   var req=(HttpWebRequest)WebRequest.Create(url+endpoint);
+  if(directSite)req.Proxy=null;
   req.AllowAutoRedirect=false;req.Timeout=req.ReadWriteTimeout=6000;req.Method="POST";
   req.ContentType="application/json";req.Headers["Authorization"]="Bearer "+key;
   var bytes=Encoding.UTF8.GetBytes(json.Serialize(payload));req.ContentLength=bytes.Length;
@@ -109,6 +111,7 @@ partial class Fish {
    var endpoint=new Uri(lines[0]);
    if((endpoint.Scheme!="https"&&!(endpoint.Scheme=="http"&&endpoint.IsLoopback))||!Regex.IsMatch(lines[1],"^[a-f0-9]{64}$"))throw new Exception("Проверьте адрес и ключ.");
    url=endpoint.GetLeftPart(UriPartial.Authority);key=lines[1];
+   directSite=lines.Length>2&&lines[2].Trim()=="direct";
   };
   enable.Click+=async delegate{
    if(enabled){
