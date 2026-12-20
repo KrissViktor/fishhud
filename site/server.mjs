@@ -18,6 +18,8 @@ if(!sql('PRAGMA table_info(owners)').all().some(c=>c.name==='staticId'))db.exec(
 db.exec('CREATE UNIQUE INDEX IF NOT EXISTS static_owner ON owners(staticId)')
 db.exec('CREATE TABLE IF NOT EXISTS devices(owner INTEGER REFERENCES owners ON DELETE CASCADE, code TEXT PRIMARY KEY, hash TEXT UNIQUE NOT NULL)')
 db.exec('CREATE TABLE IF NOT EXISTS deleted_fish(owner INTEGER REFERENCES owners ON DELETE CASCADE,id TEXT,PRIMARY KEY(owner,id))')
+db.exec("CREATE TABLE IF NOT EXISTS registrations(id TEXT PRIMARY KEY, code TEXT UNIQUE, hash TEXT UNIQUE, number TEXT, nick TEXT, created INTEGER, state TEXT)")
+const requestsForAdmin=()=>sql("SELECT r.id,r.number,r.nick,r.created,substr(r.code,1,10) AS pc,o.id AS existing,d.owner AS replacement FROM registrations r LEFT JOIN owners o ON o.staticId=r.number LEFT JOIN devices d ON d.code=r.code WHERE r.state='pending' AND r.created>? ORDER BY r.created").all(Date.now()-7*day)
 const validCode=v=>typeof v==='string'&&/^[a-f0-9]{64}$/.test(v)
 function canonical(id){
  if(typeof id!=='string')return ''
@@ -93,28 +95,32 @@ const server=createServer(async(req,res)=>{
   sql('DELETE FROM owners WHERE id=?').run(target)
   return send(200,{})
  }
- if(req.method==='POST'&&path==='/issue'){
+ if(req.method==='POST'&&path==='/decide'){
   if(req.headers.origin!==origin||!browser||browser.end<Date.now()||!live(browser.id)||!issuer(browser.id))return send(403)
-  const number=req.headers['x-static-id'],code=req.headers['x-installation'],kind=req.headers['x-access-kind']
-  if(!/^[1-9][0-9]{0,9}$/.test(number)||!validCode(code)||!['new','extra','replace'].includes(kind))return send(400)
-  const current=sql('SELECT id FROM owners WHERE staticId=?').get(number)
-  if(current&&kind==='new')return send(409,{error:'taken'})
-  if(!current&&kind!=='new')return send(404)
-  const existing=sql('SELECT owner FROM devices WHERE code=?').get(code)
-  if(existing&&(kind!=='replace'||existing.owner!==current?.id))return send(409,{error:'device'})
-  const key=token()
+  const id=req.headers['x-request-id'],action=req.headers['x-decision']
+  if(!validCode(id))return send(400)
+  const r=sql("SELECT * FROM registrations WHERE id=? AND state='pending' AND created>?").get(id,Date.now()-7*day)
+  if(!r)return send(404)
+  if(action==='deny'){
+   sql("UPDATE registrations SET state='denied' WHERE id=?").run(id)
+   return send(200,{})
+  }
+  const current=sql('SELECT id FROM owners WHERE staticId=?').get(r.number)
+  const existing=sql('SELECT owner FROM devices WHERE code=?').get(r.code)
+  if(action!==(existing?'replace':current?'extra':'new')||existing&&existing.owner!==current?.id)return send(409)
   db.exec('BEGIN IMMEDIATE')
   try{
-   const id=current?.id??sql('INSERT INTO owners(hash,seen,staticId) VALUES(?,0,?)').run(digest(key),number).lastInsertRowid
+   const owner=current?.id??sql('INSERT INTO owners(hash,seen,staticId,nick) VALUES(?,0,?,?)').run(r.hash,r.number,r.nick).lastInsertRowid
    if(existing){
-    sql('INSERT OR IGNORE INTO revoked SELECT hash FROM devices WHERE code=?').run(code)
-    sql('DELETE FROM devices WHERE code=?').run(code)
-    clear(id)
+    sql('INSERT OR IGNORE INTO revoked SELECT hash FROM devices WHERE code=?').run(r.code)
+    sql('DELETE FROM devices WHERE code=?').run(r.code)
+    clear(owner)
    }
-   sql('INSERT INTO devices VALUES(?,?,?)').run(id,code,digest(key))
+   sql('INSERT INTO devices VALUES(?,?,?)').run(owner,r.code,r.hash)
+   sql('DELETE FROM registrations WHERE id=?').run(id)
    db.exec('COMMIT')
   }catch{db.exec('ROLLBACK');return send(409)}
-  return send(200,origin+'\n'+key+'\n','text/plain')
+  return send(200,{})
  }
  const carPhoto=path.match(/^\/car\/(\d+)\/([0-9a-f]{16})\/([12])$/)
  if(carPhoto){
@@ -140,6 +146,7 @@ const server=createServer(async(req,res)=>{
  }
  if(req.method==='GET'){
 
+  if(path==='/favicon.svg')return send(200,readFileSync(new URL('./favicon.svg',import.meta.url)),'image/svg+xml')
   if(path==='/')return send(200,html,'text/html; charset=utf-8')
   if(path==='/app.js')return send(200,script,'text/javascript')
   const session=browser
@@ -149,7 +156,7 @@ const server=createServer(async(req,res)=>{
    return icon?send(200,Buffer.from(icon.jpeg),'image/jpeg'):send(404)
   }
   if(path==='/data')return send(200,{
-   canIssue:issuer(session.id),photos:sql('SELECT owner,car,slot FROM carphotos').all(),canRemove:admin(session.id),viewer:session.id,icons:sql('SELECT name FROM icons').all().map(r=>r.name),
+   canIssue:issuer(session.id),requests:issuer(session.id)?requestsForAdmin():[],photos:sql('SELECT owner,car,slot FROM carphotos').all(),canRemove:admin(session.id),viewer:session.id,icons:sql('SELECT name FROM icons').all().map(r=>r.name),
    owners:sql('SELECT id,nick,job,seen,staticId FROM owners WHERE seen>0 OR EXISTS(SELECT 1 FROM events WHERE owner=owners.id)').all(),
    rows:sql('SELECT owner,id,day,job,label,pay,quantity,seconds,sessionStart,clock,fish,photo IS NOT NULL AS shot FROM events ORDER BY day DESC,sessionStart DESC,clock DESC').all().map(r=>({...r,fish:JSON.parse(r.fish)})),
    prices:sql('SELECT * FROM prices ORDER BY name').all(),
@@ -166,6 +173,23 @@ const server=createServer(async(req,res)=>{
  if(req.method!=='POST'||(req.headers.origin&&req.headers.origin!==origin))return send(403)
  const auth=digest((req.headers.authorization||'').replace(/^Bearer /,''))
  const device=req.headers['x-hud-device']
+ if(path==='/register'){
+  if(!validCode(device)||!/^Bearer [a-f0-9]{64}$/.test(req.headers.authorization||''))return send(400)
+  const parts=[];let size=0
+  for await(const part of req){size+=part.length;if(size>1024)return send(413);parts.push(part)}
+  const {number,nick}=JSON.parse(Buffer.concat(parts).toString())
+  if(typeof number!=='string'||!/^[1-9][0-9]{0,9}$/.test(number)||typeof nick!=='string'||!/^[\p{L}0-9_ .'-]{2,40}$/u.test(nick))return send(400)
+  const code=digest(device)
+  if(sql('SELECT 1 FROM devices WHERE code=? AND hash=?').get(code,auth))return send(200,{state:'approved'})
+  if(sql('SELECT 1 FROM revoked WHERE hash=?').get(auth))return send(403)
+  const prior=sql('SELECT * FROM registrations WHERE code=?').get(code)
+  if(prior?.hash===auth)return send(200,{state:prior.created<Date.now()-7*day?'expired':prior.state})
+  if(sql('SELECT 1 FROM devices d JOIN owners o ON d.owner=o.id WHERE d.code=? AND o.staticId<>?').get(code,number))return send(409)
+  sql('DELETE FROM registrations WHERE created<?').run(Date.now()-8*day)
+  if(!prior&&sql('SELECT COUNT(*) AS n FROM registrations').get().n>=500)return send(429)
+  sql("INSERT INTO registrations VALUES(?,?,?,?,?,?,'pending') ON CONFLICT(code) DO UPDATE SET id=excluded.id,hash=excluded.hash,number=excluded.number,nick=excluded.nick,created=excluded.created,state='pending'").run(token(),code,auth,number,nick,Date.now())
+  return send(200,{state:'pending'})
+ }
  if(!secure&&validCode(device)){
   sql('INSERT OR IGNORE INTO devices SELECT id,?,hash FROM owners WHERE hash=? AND NOT EXISTS(SELECT 1 FROM devices WHERE owner=owners.id)').run(digest(device),auth)
  }

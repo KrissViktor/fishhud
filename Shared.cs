@@ -41,8 +41,8 @@ partial class Fish {
 <TextBlock Margin='0,0,0,6'>Статик персонажа</TextBlock><TextBox Name='player'/>
 <TextBlock Foreground='#B3CCD7' TextWrapping='Wrap' Margin='0,5,0,0'>Введите номер из правого верхнего угла игры или оставьте поле пустым для автоопределения.</TextBlock>
 <TextBlock Name='pricesInfo' Margin='0,10,0,16' TextWrapping='Wrap'/>
-<TextBlock>Код установки для выдачи ключа</TextBlock>
-<DockPanel Margin='0,5,0,10'><Button Name='copyDevice' DockPanel.Dock='Right' Padding='8,3'>Копировать</Button><TextBox Name='device' IsReadOnly='True'/></DockPanel>
+<TextBlock Name='pcCode' Margin='0,0,0,6'/>
+<Button Name='register' Margin='0,0,0,8'>Отправить заявку на регистрацию</Button>
 <TextBlock Name='siteInfo' TextWrapping='Wrap' Foreground='#88EAD6'/>
 <CheckBox Name='sync' Margin='0,10,0,6' Foreground='White'>Синхронизировать профиль и историю работ</CheckBox>
 <CheckBox Name='shots' Margin='0,0,0,6' Foreground='White'>Отправлять снимки, включая чат</CheckBox>
@@ -63,18 +63,21 @@ partial class Fish {
    box.SelectedItem="F"+keys[i];row.Children.Add(box);
    Get<StackPanel>(w,"bindings").Children.Add(row);
   }
-  Get<TextBox>(w,"device").Text=installation??"";
-  Get<Button>(w,"copyDevice").Click+=delegate{
-   try{System.Windows.Clipboard.SetText(installation);Get<Button>(w,"copyDevice").Content="Скопировано";}
-   catch{MessageBox.Show(w,"Выделите код и скопируйте вручную.");}
-  };
+  Get<TextBlock>(w,"pcCode").Text="Код ПК · "+(installation??"").Substring(0,Math.Min(10,(installation??"").Length));
+  var register=Get<Button>(w,"register");
   bool ready=!string.IsNullOrEmpty(key);
   var sync=Get<CheckBox>(w,"sync");var shots=Get<CheckBox>(w,"shots");
   sync.IsEnabled=ready;sync.IsChecked=enabled;
   shots.IsEnabled=enabled;shots.IsChecked=pictures;
   sync.Click+=delegate{shots.IsEnabled=sync.IsChecked==true;};
   Action refresh=delegate{
-   Get<TextBlock>(w,"siteInfo").Text=ready?url+" · "+status:"Для подключения нужен ключ в "+Config;
+   if(!ready&&!string.IsNullOrEmpty(key)){
+    ready=true;sync.IsEnabled=true;sync.IsChecked=enabled;shots.IsEnabled=enabled;shots.IsChecked=pictures;
+   }
+   register.Visibility=ready?Visibility.Collapsed:Visibility.Visible;
+   register.IsEnabled=!registering&&installation!=null;
+   register.Content=File.Exists(PendingPath)?"Изменить и отправить заявку заново":"Отправить заявку на регистрацию";
+   Get<TextBlock>(w,"siteInfo").Text=ready?url+" · "+status:registrationStatus;
    Get<TextBlock>(w,"pricesInfo").Text=priceState;
   };
   var timer=new DispatcherTimer{Interval=TimeSpan.FromSeconds(1)};
@@ -90,6 +93,15 @@ partial class Fish {
   var player=Get<TextBox>(w,"player");
   string originalId=staticId;
   player.Text=originalId;
+  register.Click+=async delegate{
+   var id=ParseStaticId(player.Text);var name=field.Text.Trim();
+   if(string.IsNullOrEmpty(id)||!Regex.IsMatch(name,@"^[\p{L}0-9_ .'-]{2,40}$")){
+    MessageBox.Show(w,"Укажите игровой ник и статик персонажа.");return;
+   }
+   if(MessageBox.Show(w,"Отправить на majestic.vikserver.ru ник "+name+", статик #"+id+" и код ПК? После одобрения этот ПК подключится автоматически.","Регистрация",MessageBoxButton.YesNo)!=MessageBoxResult.Yes)return;
+   try{StoreProfile(name,id);await Registration(name,id);if(w.IsVisible)refresh();}
+   catch(Exception ex){MessageBox.Show(ex.Message);}
+  };
   Get<Button>(w,"ok").Click+=async delegate{
    var id=player.Text==originalId?staticId:ParseStaticId(player.Text);
    if(id==null){

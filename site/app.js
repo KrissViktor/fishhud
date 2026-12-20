@@ -11,6 +11,7 @@ function display(id){
 }
 function render(){
  el('accessTab').hidden=!data.canIssue
+ renderRequests(data.canIssue?data.requests:[])
  if(!data.canIssue&&!el('access').hidden)showPage('work')
  const {owners,rows,now}=data
  const name=display
@@ -251,32 +252,32 @@ for(const b of pages)b.onclick=()=>showPage(b.dataset.page)
 showPage('work')
 el('date').onchange=()=>{car='';historyRows()}
 el('reset').onclick=()=>{car='';el('job').value=el('date').value='';historyRows()}
-el('issue').onsubmit=async e=>{
- e.preventDefault()
- const number=el('number').value.trim().replace(/^[#№]\s*/,'').replace(/^0+/,'')
- const code=el('installation').value.trim().toLowerCase()
- const kind=el('kind').value
- const result=el('result')
- if(!/^[1-9][0-9]{0,9}$/.test(number)||!/^[a-f0-9]{64}$/.test(code)){
-  result.textContent='Проверьте статик и код установки из 64 символов.';return
- }
- if(!confirm(el('kind').selectedOptions[0].text+' · #'+number+' · ПК '+code.slice(0,12)+'?'))return
- const button=e.target.querySelector('button')
- button.disabled=true;result.textContent=''
- try{
-  const res=await fetch('/issue',{method:'POST',headers:{'X-Static-Id':number,'X-Installation':code,'X-Access-Kind':kind}})
-  if(!res.ok){
-   const reason=await res.json().catch(()=>({}))
-   result.textContent=reason.error==='taken'?'Статик уже занят. Для второго ПК выберите отдельное разрешение.':reason.error==='device'?'Этот ПК уже привязан.':res.status===404?'Профиль не найден.':'Не удалось выдать ключ. Проверьте права и код установки.'
-   return
+function renderRequests(requests=[]){
+ const box=el('requests')
+ box.replaceChildren()
+ el('accessTab').textContent=requests.length?'Доступ · '+requests.length:'Доступ'
+ if(!requests.length)add(box,'span','Новых заявок нет')
+ for(const r of requests){
+  const row=add(box,'div','','line')
+  const label=r.nick+' · #'+r.number+' · ПК '+r.pc
+  const info=add(row,'strong',label)
+  add(info,'small',new Date(r.created).toLocaleString('ru-RU'),'breakdown')
+  const action=r.replacement?'replace':r.existing?'extra':'new'
+  const title={replace:'Заменить ключ этого ПК',extra:'Разрешить ещё один ПК',new:'Подтвердить'}[action]
+  for(const [decision,text] of [[action,title],['deny','Отклонить']]){
+   const button=add(row,'button',text,decision==='deny'?'':'active')
+   button.onclick=async()=>{
+    if(!confirm(text+'? '+label))return
+    button.disabled=true
+    try{
+     const res=await fetch('/decide',{method:'POST',headers:{'X-Request-Id':r.id,'X-Decision':decision}})
+     if(!res.ok)throw Error()
+     el('result').textContent=(decision==='deny'?'Отклонено · ':'Доступ разрешён · ')+label
+     renderRequests(requests.filter(item=>item.id!==r.id))
+    }catch{el('result').textContent='Заявка изменилась или истекла. Обновите страницу.';button.disabled=false}
+   }
   }
-  const link=document.createElement('a')
-  link.download='site.txt';link.href=URL.createObjectURL(await res.blob());link.click()
-  setTimeout(()=>URL.revokeObjectURL(link.href),30000)
-  result.textContent='Ключ для #'+number+' создан. Проверьте загрузки браузера.'
-  e.target.reset()
- }catch{result.textContent='Ошибка связи. Проверьте загрузки перед повторной выдачей.'}
- finally{button.disabled=false}
+ }
 }
 async function poll(){
  try{
@@ -293,7 +294,7 @@ async function poll(){
   render()
   el('content').hidden=false;el('locked').hidden=true;el('status').textContent='●  Подключено'
  }catch{
-  data=null;el('player').value='';el('profile').textContent='История по дням';el('modal').close();el('photo').removeAttribute('src')
+  renderRequests([]);el('result').textContent='';data=null;el('player').value='';el('profile').textContent='История по дням';el('modal').close();el('photo').removeAttribute('src')
   for(const k of ['stats','members','tabs','cars','history','board','online','player','market','changes'])el(k).replaceChildren()
   el('content').hidden=true;el('locked').hidden=false;el('status').textContent='Нет доступа'
  }finally{setTimeout(poll,10000)}

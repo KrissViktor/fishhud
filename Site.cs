@@ -74,12 +74,54 @@ partial class Fish {
   deviceSecret=HexBytes(ProtectedData.Unprotect(File.ReadAllBytes(path),null,DataProtectionScope.CurrentUser));
   using(var sha=SHA256.Create())installation=HexBytes(sha.ComputeHash(Encoding.ASCII.GetBytes(deviceSecret)));
  }
- static string Send(string endpoint,object payload){
-  var req=(HttpWebRequest)WebRequest.Create(url+endpoint);
-  if(directSite)req.Proxy=null;
+ const string RegistrationUrl="https://majestic.vikserver.ru";
+ static string PendingPath{get{return Path.Combine(folder,"registration.pending");}}
+ static bool registering;
+ static string registrationStatus="Для подключения отправьте заявку администратору.";
+ static async Task Registration(string nick=null,string number=null){
+  if(registering||!string.IsNullOrEmpty(key)||string.IsNullOrEmpty(deviceSecret))return;
+  registering=true;
+  try{
+   if(nick!=null){
+    var random=new byte[32];
+    using(var rng=RandomNumberGenerator.Create())rng.GetBytes(random);
+    File.WriteAllLines(PendingPath+".tmp",new[]{HexBytes(random),nick,number,installation});
+    if(File.Exists(PendingPath))File.Replace(PendingPath+".tmp",PendingPath,null);
+    else File.Move(PendingPath+".tmp",PendingPath);
+   }
+   if(!File.Exists(PendingPath))return;
+   var p=File.ReadAllLines(PendingPath);
+   if(p.Length!=4||p[3]!=installation||File.GetLastWriteTimeUtc(PendingPath)<DateTime.UtcNow.AddDays(-7)){
+    File.Delete(PendingPath);registrationStatus="Заявка истекла. Отправьте новую.";return;
+   }
+   registrationStatus="Проверяем заявку…";
+   var reply=await Task.Run(()=>Send("/register",new {nick=p[1],number=p[2]},p[0],RegistrationUrl));
+   var state=json.Deserialize<Dictionary<string,string>>(reply)["state"];
+   if(state=="pending"){registrationStatus="Заявка #"+p[2]+" ожидает подтверждения.";return;}
+   if(state!="approved"){
+    File.Delete(PendingPath);registrationStatus=state=="denied"?"Заявка отклонена.":"Заявка истекла.";return;
+   }
+   StoreProfile(p[1],p[2]);
+   File.WriteAllLines(Config+".tmp",new[]{RegistrationUrl,p[0],"direct"});
+   File.Move(Config+".tmp",Config);
+   LoadSite();
+   File.Delete(PendingPath);
+   StartExchange();
+   ConnectSite();
+  }catch(WebException e){
+   var res=e.Response as HttpWebResponse;
+   if(res!=null&&((int)res.StatusCode==409||(int)res.StatusCode==403)){
+    registrationStatus="Этот ПК уже связан с другим профилем или доступ отозван.";
+   }else registrationStatus="Нет связи с сайтом. Повтор через 10 секунд.";
+  }catch(Exception e){registrationStatus="Ошибка регистрации. "+e.Message;}
+  finally{registering=false;}
+ }
+ static string Send(string endpoint,object payload,string registrationKey=null,string registrationOrigin=null){
+  var req=(HttpWebRequest)WebRequest.Create((registrationOrigin??url)+endpoint);
+  if(directSite||registrationKey!=null)req.Proxy=null;
   req.AllowAutoRedirect=false;req.Timeout=req.ReadWriteTimeout=6000;req.Method="POST";
   req.Headers["X-Hud-Device"]=deviceSecret;
-  req.ContentType="application/json";req.Headers["Authorization"]="Bearer "+key;
+  req.ContentType="application/json";req.Headers["Authorization"]="Bearer "+(registrationKey??key);
   var bytes=Encoding.UTF8.GetBytes(json.Serialize(payload));req.ContentLength=bytes.Length;
   using(var output=req.GetRequestStream())output.Write(bytes,0,bytes.Length);
   try{
@@ -155,6 +197,8 @@ partial class Fish {
   var lines=File.ReadAllLines(config);
   if(lines[0]!="http://127.0.0.1:18879")return 91;
   deviceSecret=new string('a',64);url=lines[0];key=lines[1];
+  var registration=json.Deserialize<Dictionary<string,string>>(Send("/register",new {nick="Test Player",number="276490"},key));
+  if(registration["state"]!="approved")return 95;
   var data=new[]{new Activity{id="f1234",job="fish",quantity=1338,day="2026-12-19",label="Тест",pay=12.34m,file="private"}};
   var payload=new {who="Test Player",job="Рыбалка",open=true,shots=true,data};
   if(json.Serialize(payload).Contains("private"))return 92;
@@ -217,6 +261,15 @@ partial class Fish {
  static void SiteMenu(ContextMenuStrip menu){
   var visit=menu.Items.Add("Открыть сайт",null,async delegate{await Sync(true);});
   menu.Opening+=delegate{visit.Enabled=enabled&&!sending;};
+  ConnectSite();
+  if(File.Exists(PendingPath))ApplicationInstance().Dispatcher.BeginInvoke(new Action(async delegate{await Registration();}));
+  var pulse=new System.Windows.Threading.DispatcherTimer{Interval=TimeSpan.FromSeconds(10)};
+  pulse.Tick+=async delegate{if(string.IsNullOrEmpty(key))await Registration();else await Sync(false);};pulse.Start();
+  System.Windows.Application.Current.Exit+=delegate{
+   pulse.Stop();if(enabled)try{Send("/offline",new {});}catch(Exception){}
+  };
+ }
+ static void ConnectSite(){
   if(!string.IsNullOrEmpty(key)){
    try{
     if(!RestoreSync()){
@@ -226,10 +279,5 @@ partial class Fish {
     if(enabled)System.Windows.Application.Current.Dispatcher.BeginInvoke(new Action(async delegate{await Sync(false);}));
    }catch(Exception ex){enabled=pictures=false;System.Windows.MessageBox.Show("Не удалось загрузить настройки синхронизации. "+ex.Message);}
   }
-  var pulse=new System.Windows.Threading.DispatcherTimer{Interval=TimeSpan.FromSeconds(10)};
-  pulse.Tick+=async delegate{await Sync(false);};pulse.Start();
-  System.Windows.Application.Current.Exit+=delegate{
-   pulse.Stop();if(enabled)try{Send("/offline",new {});}catch(Exception){}
-  };
  }
 }
