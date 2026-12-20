@@ -82,9 +82,31 @@ nav{gap:8px}#tabs button,#reset,input{padding:7px 9px}
 .catches button{padding:4px 8px;border-radius:6px}
 @container(max-width:700px){.catches :is(th,td):nth-child(2){position:sticky;left:0;background:#242424;box-shadow:2px 0 #383838;white-space:normal;min-width:112px;max-width:145px}}
 
+#locked .intro{display:grid;grid-template-columns:1.25fr 1fr;gap:6vw;align-items:center;padding:clamp(32px,10vh,120px) 0}
+#locked h1{font-size:clamp(38px,6vw,72px);line-height:1.1;margin:14px 0}
+#locked p,#locked ol{color:#d1d1d1;max-width:48ch}
+#locked ol{padding-left:22px}
+#locked article{padding:clamp(18px,3vw,34px)}
+#locked summary{color:var(--accent)}
+.downloads{display:flex;gap:12px;margin:26px 0 10px;flex-wrap:wrap}
+.downloads a{display:inline-flex;align-items:center;gap:9px;justify-content:center;text-decoration:none;background:#2c2c2c;color:white;font-weight:700;border-radius:9px;padding:13px 22px}
+.downloads .download{background:#d81254}
+.downloads a:hover{filter:brightness(1.18)}
+@media(max-width:760px){#locked .intro{grid-template-columns:1fr}}
 </style>
 <main><header><b>Majestic <i>HUD</i></b><span id="status">Проверка доступа…</span></header>
-<section id="locked"><h1>Вход в Majestic HUD</h1><p>Запустите FishHUD и выберите в трее «Открыть сайт».</p></section>
+<section id="locked">
+<div class="intro">
+<div><small>FISHHUD &nbsp; / &nbsp; WINDOWS</small>
+<h1>Majestic HUD</h1>
+<p>Улов, рейсы и расход топлива в одном оверлее. История и статистика доступны после входа.</p>
+<div class="downloads"><a class="download" href="https://github.com/KrissViktor/fishhud/releases/latest/download/FishHUD.zip"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 3v12m-5-5 5 5 5-5M4 16v5h16v-5"/></svg>Скачать</a>
+<a href="https://github.com/KrissViktor/fishhud" target="_blank" rel="noopener noreferrer">GitHub ↗</a></div>
+<small>FishHUD.zip · Последняя версия для Windows</small></div>
+<article><strong>Как войти на сайт</strong>
+<p>Если оверлей уже установлен, нажмите правой кнопкой на его значок в трее и выберите <b>«Открыть сайт»</b>.</p>
+<details><summary>Первая установка</summary><ol><li>Распакуйте архив и запустите FishHUD.exe.</li><li>В настройках укажите ник и статик, затем отправьте заявку.</li><li>После одобрения включите синхронизацию и откройте сайт через трей.</li></ol></details></article>
+</div></section>
 <section id="content" hidden>
 <nav id="pages" aria-label="Разделы"><button data-page="work">История</button><button data-page="ranking">Рейтинг</button><button data-page="prices">Рыбный рынок</button><button id="accessTab" data-page="access" hidden>Доступ</button></nav>
 <div id="work">
