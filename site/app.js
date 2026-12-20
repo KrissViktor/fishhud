@@ -13,16 +13,10 @@ function render(){
  const {owners,rows,now}=data
  const name=display
  const online=el('online'),board=el('board'),player=el('player')
- const selected=player.value
- online.replaceChildren();board.replaceChildren();player.replaceChildren(new Option('Все игроки',''))
- for(const o of owners){
-  player.add(new Option(name(o.id),o.id))
-  if(now-o.seen>35000)continue
-  const card=add(online,'article')
-  add(card,'strong',name(o.id));add(card,'em','●  '+o.job)
- }
- player.value=selected
- if(!online.children.length)add(online,'span','Нет активных игроков')
+ board.replaceChildren()
+ if(!owners.some(o=>String(o.id)===player.value))player.value=''
+ const live=o=>now-o.seen<=35000
+ online.textContent='В сети '+owners.filter(live).length+' из '+owners.length
  for(const [key,title] of Object.entries(jobs)){
   if(key==="drive")continue
   const box=add(board,'article');add(box,'strong',title)
@@ -53,12 +47,20 @@ function render(){
   if(!box.children.length)add(box,'span','Изменений не было')
  }
  const members=el('members');members.replaceChildren()
- for(const o of owners){
+ function member(id,label,status,active){
   const pair=add(members,'div')
-  add(pair,'button',display(o.id)).onclick=()=>{
-   player.value=o.id;el('job').value='fish';el('date').value='';car='';historyRows()
-   el('profile').scrollIntoView()
+  const button=add(pair,'button',label,'member')
+  button.dataset.owner=id
+  if(status)add(button,active?'em':'small',status)
+  button.onclick=()=>{
+   player.value=id;car='';historyRows()
+   if(innerWidth<=800)el('profile').scrollIntoView()
   }
+  return pair
+ }
+ member('','Все игроки')
+ for(const o of [...owners].sort((a,b)=>live(b)-live(a)||display(a.id).localeCompare(display(b.id),'ru'))){
+  const pair=member(o.id,display(o.id),live(o)?'● '+o.job:'Не в сети',live(o))
   if(data.canRemove&&o.id!==data.viewer){
    const b=add(pair,'button','×','remove');b.title='Отозвать ключ и удалить данные'
    b.onclick=async()=>{
@@ -69,7 +71,7 @@ function render(){
    }
   }
  }
- historyRows()
+ filterPlayers();historyRows()
 }
 let car=''
 const vehicle=r=>r.label.includes(' | ')?r.label.split(' | ')[0]:'Без машины'
@@ -78,8 +80,9 @@ function historyRows(){
  root.replaceChildren()
  const tabs=el('tabs'),cars=el('cars'),player=el('player').value,job=el('job')
  tabs.replaceChildren();cars.replaceChildren()
- el('profile').textContent=player?display(+player):'История по дням'
- if(player)for(const [id,title] of Object.entries(jobs)){
+ el('profile').textContent=player?display(+player):'Все игроки'
+ for(const b of document.querySelectorAll('.member'))b.classList.toggle('active',b.dataset.owner===player)
+ for(const [id,title] of [['','Все работы'],...Object.entries(jobs)]){
   add(tabs,'button',title,id===job.value?'active':'').onclick=()=>{job.value=id;car='';historyRows()}
  }
  let list=data.rows.filter(r=>['job','date','player'].every((k,i)=>!el(k).value||el(k).value===String([r.job,r.day,r.owner][i])))
@@ -120,6 +123,10 @@ function historyRows(){
    }
   }
  }
+ const stats=el('stats');stats.replaceChildren()
+ for(const [label,value] of [['Дней',new Set(list.map(r=>r.day)).size],['Записей',list.length],job.value==='drive'?['Пробег',list.reduce((v,r)=>v+r.quantity,0).toFixed(2)+' км']:['Выручка',money(list.reduce((v,r)=>v+r.pay,0))]]){
+  const box=add(stats,'article');add(box,'span',label);add(box,'strong',String(value))
+ }
  if(!list.length)add(root,'span','Записей нет')
  for(const [day,group] of Object.entries(Object.groupBy(list,r=>r.day))){
   const d=add(root,'details');d.dataset.day=day;d.open=opened.includes(day)
@@ -142,8 +149,24 @@ function historyRows(){
   }
  }
 }
-for(const k of ['job','date','player'])el(k).onchange=()=>{car='';historyRows()}
-el('reset').onclick=()=>{car='';for(const k of ['job','date','player'])el(k).value='';historyRows()}
+function filterPlayers(){
+ const q=el('search').value.trim().toLowerCase()
+ for(const b of document.querySelectorAll('.member'))b.parentElement.hidden=!!(q&&b.dataset.owner&&!display(+b.dataset.owner).toLowerCase().includes(q))
+}
+el('search').oninput=filterPlayers
+const pages=document.querySelectorAll('#pages button')
+function showPage(id){
+ for(const b of pages){
+  const active=b.dataset.page===id
+  b.classList.toggle('active',active)
+  b.setAttribute('aria-pressed',active)
+  el(b.dataset.page).hidden=!active
+ }
+}
+for(const b of pages)b.onclick=()=>showPage(b.dataset.page)
+showPage('work')
+el('date').onchange=()=>{car='';historyRows()}
+el('reset').onclick=()=>{car='';el('job').value=el('date').value='';historyRows()}
 async function poll(){
  try{
   if(location.hash){
@@ -153,8 +176,8 @@ async function poll(){
   data=await (await fetch('/data')).json();render()
   el('content').hidden=false;el('locked').hidden=true;el('status').textContent='●  Подключено'
  }catch{
-  data=null;el('profile').textContent='История по дням';el('modal').close();el('photo').removeAttribute('src')
-  for(const k of ['members','tabs','cars','history','board','online','player','market','changes'])el(k).replaceChildren()
+  data=null;el('player').value='';el('profile').textContent='История по дням';el('modal').close();el('photo').removeAttribute('src')
+  for(const k of ['stats','members','tabs','cars','history','board','online','player','market','changes'])el(k).replaceChildren()
   el('content').hidden=true;el('locked').hidden=false;el('status').textContent='Нет доступа'
  }finally{setTimeout(poll,10000)}
 }

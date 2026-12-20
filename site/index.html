@@ -1,5 +1,5 @@
 <!doctype html><html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>FishHUD · Смена</title>
+<title>FishHUD · История и статистика</title>
 <style>
 *{box-sizing:border-box}body{margin:0;background:#09151c;color:#eaf4f5;font:15px/1.5 "Segoe UI",sans-serif}main{max-width:1120px;padding:36px 5%;margin:auto}header,nav,.line{display:flex;align-items:center;gap:14px;flex-wrap:wrap}header{justify-content:space-between;border-bottom:1px solid #26404a;padding-bottom:24px}b,em{color:#7fe6cb;font-style:normal}header b{font-size:21px}span,small{color:#a7bec7}h1{font-size:clamp(28px,5vw,46px);margin:38px 0 16px;letter-spacing:-.04em}h2{font-size:19px;margin-top:30px}article{padding:18px 22px;background:#102732;border:1px solid #20404b;border-radius:16px;min-width:215px;flex:1}article strong{display:block;font-size:19px}.line{padding:14px 0;border-bottom:1px solid #213943}.line strong{flex:1;min-width:160px}button,select,input{font:inherit;background:#183642;border:1px solid #31515b;border-radius:9px;color:white;padding:8px 13px;color-scheme:dark}button{cursor:pointer}button:hover,button.active{background:#80edd0;color:#09221e}#board{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:18px}#board article{min-width:0}#board .line strong{min-width:90px}dialog{background:#102732;border:none;border-radius:15px;max-width:95vw}dialog::backdrop{background:#020a10d9}img{display:block;max-height:75vh;max-width:85vw;margin:10px auto}summary{cursor:pointer;font-weight:600;padding:12px 0}details{border-bottom:1px solid #27434c}nav{margin:20px 0}
 #history details details{margin:4px 0 12px 12px;padding:0 16px;background:#102732;border-left:3px solid #31515b;border-radius:8px}
@@ -12,15 +12,60 @@
 #market b{font-size:23px}
 #members,#cars,#tabs{display:flex;flex-wrap:wrap;gap:8px;margin:12px 0}
 #members .remove{color:#ffbaba;margin-left:4px}
+
+[hidden]{display:none!important}
+main{max-width:1260px;padding:24px 4%}
+#pages{gap:4px;border-bottom:1px solid #26404a;margin:12px 0 26px}
+#pages button{background:none;color:#b6cdd5;border:0;border-bottom:3px solid transparent;border-radius:0;padding:12px}
+#pages button.active,#pages button:hover{border-color:#80edd0;color:#80edd0}
+#work{display:grid;grid-template-columns:280px minmax(0,1fr);gap:32px;align-items:start}
+aside{background:#10232d;border:1px solid #25424e;border-radius:18px;padding:16px;position:sticky;top:14px}
+aside h2{margin:0 0 14px;display:flex;align-items:center;justify-content:space-between}
+#online{font-size:13px;color:#80edd0}
+#search{width:100%;background:#09151c}
+#members{display:grid;max-height:60vh;overflow:auto;margin-bottom:0}
+#members>div{display:flex;align-items:center}
+.member{text-align:left;flex:1;background:transparent;border-color:transparent;overflow-wrap:anywhere}
+.member small{display:block}
+.member.active em,.member:hover em,.member.active small,.member:hover small{color:#154438}
+#members .remove{background:none;padding:6px 9px;border:none;font-size:19px}
+#members .remove:hover{background:#632d39}
+h1{font-size:30px;margin:4px 0 20px;overflow-wrap:anywhere}
+.journal>small{letter-spacing:.13em;color:#7fe6cb}
+#stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:10px}
+#stats article{min-width:0;padding:14px;overflow-wrap:anywhere}
+#stats strong{font-variant-numeric:tabular-nums;color:#80edd0;font-size:21px}
+#history>details{background:#10232d;border-radius:12px;margin:8px 0;padding:4px 14px}
+#history details details{background:#0b1c25}
+#history,#board{overflow-wrap:anywhere}
+#cars:empty{display:none}
+#market .line{background:#102732}
+@media(max-width:800px){
+#work{display:block}aside{position:static;margin-bottom:24px}
+#members{max-height:170px}#pages button{font-size:14px;padding:10px 6px}
+nav{gap:8px}#tabs button,#reset,input{padding:7px 9px}
+#history details details{margin-left:0;padding:0 8px}
+#board{grid-template-columns:1fr}#market{grid-template-columns:1fr 1fr}
+#market .line strong{min-width:0}#market b{font-size:18px}
+}
 </style>
 <main><header><b>◈ &nbsp; FishHUD</b><span id="status">Проверка доступа…</span></header>
 <section id="locked"><h1>Вход через оверлей</h1><p>Запустите FishHUD и выберите в трее «Открыть сайт».</p></section>
-<section id="content" hidden><h1>Сейчас на смене</h1><div id="online" class="line"></div>
-<h2>Рейтинг по выручке</h2><div id="board"></div>
-<h2>Рыбный рынок</h2><details><summary>Цены за грамм и изменения за 24 часа</summary><div id="market"></div><h3>Изменения за сутки</h3><div id="changes"></div></details>
-<h2 id="profile">История по дням</h2><div id="tabs"></div><div id="cars"></div><nav><select aria-label="Игрок" id="player"></select><select id="job" aria-label="Работа"><option value="">Все работы</option><option value="fish">Рыбалка</option><option value="truck">Дальнобойщик</option><option value="drive">За рулем</option></select><input id="date" type="date" aria-label="Дата"><button id="reset">Сбросить</button></nav>
-<div id="history"></div><h2>Игроки</h2><div id="members"></div></section>
+<section id="content" hidden>
+<nav id="pages" aria-label="Разделы"><button data-page="work">История</button><button data-page="ranking">Рейтинг</button><button data-page="prices">Рыбный рынок</button></nav>
+<div id="work">
+<aside><h2>Игроки <small id="online"></small></h2>
+<input type="search" id="search" placeholder="Ник или статик" aria-label="Найти игрока">
+<div id="members"></div></aside>
+<section class="journal">
+<small>ЖУРНАЛ РАБОТЫ</small><h1 id="profile"></h1>
+<input type="hidden" id="player"><input type="hidden" id="job">
+<div id="tabs"></div><div id="cars"></div>
+<nav><label>Дата <input id="date" type="date"></label><button id="reset">Сбросить фильтры</button></nav>
+<div id="stats"></div><h2>История по дням</h2><div id="history"></div>
+</section></div>
+<section id="ranking" hidden><h1>Рейтинг по выручке</h1><div id="board"></div></section>
+<section id="prices" hidden><h1>Рыбный рынок</h1><h2>Цены за грамм</h2><div id="market"></div><h2>Изменения за сутки</h2><div id="changes"></div></section>
+</section>
 <dialog id="modal"><form method="dialog"><button>Закрыть</button></form><img alt="Снимок работы" id="photo"></dialog></main>
 <script src="/app.js"></script></html>
-
-
