@@ -25,7 +25,7 @@ function marketRows(){
   const start=rows[0]?.previous??rows[0]?.cents??p.cents
   const diff=p.cents-start
   const kind=diff>0?'up':diff<0?'down':rows.length===1&&rows[0].previous==null?'new':'flat'
-  const delta=diff?(diff>0?'↑ +':'↓ −')+money(Math.abs(diff)):kind==='new'?'Новая цена':rows.length?'Вернулась к прежней':'Без изменений'
+  const delta=diff?(diff>0?'↑ +':'↓ −')+money(Math.abs(diff)):kind==='new'?'Новая цена':'--'
   return {...p,rows,start,diff,kind,delta}
  })
 }
@@ -63,7 +63,7 @@ function renderMarket(){
   const rate=add(card,'span','','rate')
   add(rate,'b',money(p.cents))
   add(rate,'small','/ г')
-  add(card,'span',p.kind==='new'?p.delta:p.delta+' за 24 ч','delta')
+  add(card,'span',p.diff?p.delta+' за 24 ч':p.delta,'delta')
   add(card,'small',p.changed?'Обновлено '+priceStamp(p.changed).slice(0,-3):'Начальная цена')
   card.onclick=()=>{
    activeFish=p.name;selectedTime=undefined
