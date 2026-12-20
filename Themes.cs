@@ -68,7 +68,6 @@ partial class Fish {
     if(ReadTheme()!=i||theme!=i||
        Get<TextBlock>(hud,"sum").Foreground.ToString()!=Tone("Amount").ToString()||
        Get<TextBlock>(driver.ExistingCard,"tank").Foreground.ToString()!=Tone("Amount").ToString()||
-       Get<TextBlock>(toast,"info").Foreground.ToString()!=Tone("Toast").ToString()||
        Get<Button>(panel,"ok").Background.ToString()!=Tone("ButtonFill").ToString())
      throw new Exception("Theme preview "+i);
    }
@@ -79,7 +78,7 @@ partial class Fish {
  static void PreviewTheme(int index){
   if(theme==index)return;
   theme=index;
-  StyleWindow(hud,true);StyleWindow(toast,true);StyleWindow(idle,true);
+  StyleWindow(hud,true);StyleWindow(idle,true);
   if(driver!=null)StyleWindow(driver.ExistingCard,true);
   if(panel!=null)StyleWindow(panel,false);
  }

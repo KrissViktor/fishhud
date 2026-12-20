@@ -60,8 +60,7 @@ partial class Fish {
  static Trip Last {get{return trips.LastOrDefault()??new Trip();}}
  static Dictionary<string,decimal?> prices=new Dictionary<string,decimal?>();
  static XmlSerializer xml=new XmlSerializer(typeof(Catch));
- static Window hud,toast,panel;
- static DateTime until;
+ static Window hud,marketLayer,panel;
  internal static string folder=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"FishOver");
  static void Add(Catch c){
   if(!Last.Live(c.At))trips.Add(new Trip());
@@ -146,7 +145,7 @@ partial class Fish {
    if(panel!=null)panel.Close();
    int failed=DeleteHistory(folder);
    trips.Clear();current=null;missing=0;RebuildProfile();
-   toast.Hide();Refresh();
+   marketLayer.Hide();Refresh();
    if(failed>0)MessageBox.Show("Не удалось удалить файлов: "+failed+". Повторите очистку.","FishOver");
    else MessageBox.Show("История очищена.","FishOver");
   }catch(Exception ex){MessageBox.Show(ex.Message,"Ошибка очистки");}
@@ -220,7 +219,9 @@ partial class Fish {
 <TextBlock Grid.Row='1' Margin='0,5,0,0'>Журнал</TextBlock><TextBlock Grid.Row='1' Grid.Column='1' Margin='0,5,0,0' Foreground='{DynamicResource HudShortcut}' Name='journalKey'/>
 </Grid>");
   Get<TextBlock>(hud,"version").Text=VersionLabel;
-  toast=Layer("<TextBlock Name='info' TextAlignment='Center' Foreground='{DynamicResource HudToast}' FontWeight='SemiBold' FontSize='18' TextWrapping='Wrap'/>",HudWidth,true);
+  marketLayer=Layer("",1,true);
+  marketLayer.SizeToContent=SizeToContent.Manual;
+  marketLayer.Content=new Canvas{IsHitTestVisible=false};
   Refresh();
  }
 
@@ -260,7 +261,7 @@ partial class Fish {
   Get<TextBlock>(hud,"count").Text="В улове   "+t.Kept.Count();
   Get<TextBlock>(hud,"weight").Text=(t.Weight/1000m).ToString("0.###")+" кг";
   Get<TextBlock>(hud,"paid").Text="Итого    "+t.Income;
-  if(now>=until||!Game())toast.Hide();
+  if(!Game()||panel!=null)marketLayer.Hide();
  }
  static void Open(Window w){
   panel=w; w.Show(); w.Activate();
@@ -296,11 +297,6 @@ partial class Fish {
     Save(c);
    }catch(Exception ex){MessageBox.Show(w,ex.Message);return;}
    Switch(0);Add(c);if(Game())current=c;w.Close();Refresh();
-   Get<TextBlock>(toast,"info").Text=c.Name+"   ·   "+c.Grams+" г   ≈   "+c.Estimate;
-   until=DateTime.UtcNow.AddSeconds(6);
-   toast.Left=(SystemParameters.PrimaryScreenWidth-toast.Width)/2;
-   toast.Top=SystemParameters.PrimaryScreenHeight*.78;
-   if(!hidden&&!phoneOpen)toast.Show();
   };
   return w;
  }
@@ -726,6 +722,7 @@ partial class Fish {
       Directory.CreateDirectory(folder);
       try{
        TestThemes();
+       TestMarketMarks();
        Overlay.TestStatus();
        mode=0;lastMeter=DateTime.UtcNow.AddSeconds(-3);firstMeter=lastMeter.AddSeconds(-58);
        var started=firstMeter;

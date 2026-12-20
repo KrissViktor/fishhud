@@ -11,17 +11,6 @@ using Windows.Storage.Streams;
 using System.Runtime.InteropServices.WindowsRuntime;
 
 partial class Fish {
- internal static void ReadNotice(string title,string detail){
-  if(toast==null||hidden||phoneOpen||panel!=null||!Game()||IsIconic(target))return;
-  var area=GameArea(target);
-  if(area.IsEmpty)return;
-  double scale=System.Windows.SystemParameters.PrimaryScreenWidth/System.Windows.Forms.Screen.PrimaryScreen.Bounds.Width;
-  toast.Left=(area.Left+area.Width*.5)*scale-toast.Width/2;
-  toast.Top=(area.Top+area.Height*.1)*scale;
-  Get<System.Windows.Controls.TextBlock>(toast,"info").Text="✓ "+title+"\n"+detail;
-  until=DateTime.UtcNow.AddSeconds(3);
-  if(!toast.IsVisible)toast.Show();
- }
  static T Wait<T>(Windows.Foundation.IAsyncOperation<T> op){
   while(op.Status==Windows.Foundation.AsyncStatus.Started)System.Threading.Thread.Sleep(2);
   return op.GetResults();
@@ -313,7 +302,7 @@ partial class Fish {
    bool active=window!=IntPtr.Zero;
 
    if(!active||missing>0||current!=null||Get<System.Windows.Controls.TextBlock>(hud,"auto").Text=="Ожидание игры")Get<System.Windows.Controls.TextBlock>(hud,"auto").Text=active?"●  Автозапись включена":"Ожидание игры";
-   if(!active){EndCapture();if(current!=null)toast.Hide();return;}
+   if(!active){EndCapture();marketLayer.Hide();return;}
    if(!OcrEngine.IsLanguageSupported(new Language("ru-RU"))){
     Get<System.Windows.Controls.TextBlock>(hud,"auto").Text="Нет русского OCR Windows";
     return;
@@ -330,7 +319,7 @@ partial class Fish {
    bool driving=mode!=0;
    System.Collections.Generic.Dictionary<string,decimal> found=null;
    if(requested)cacheKey=null;
-   if(at<statusUntil||requested)Get<System.Windows.Controls.TextBlock>(hud,"auto").Text=requested?"Откройте лавку продажи":marketStatus;
+   if(requested)Get<System.Windows.Controls.TextBlock>(hud,"auto").Text="Откройте лавку продажи";
    var c=await System.Threading.Tasks.Task.Run(delegate{
     using(var b=Capture(window)){
      if(b==null)return previous;
@@ -352,13 +341,14 @@ partial class Fish {
      return item;
     }
    });
-   if(!received){Get<System.Windows.Controls.TextBlock>(hud,"auto").Text="Ожидание кадра игры";return;}
+   if(!received){marketLayer.Hide();Get<System.Windows.Controls.TextBlock>(hud,"auto").Text="Ожидание кадра игры";return;}
    if(Get<System.Windows.Controls.TextBlock>(hud,"auto").Text=="Ожидание кадра игры")Get<System.Windows.Controls.TextBlock>(hud,"auto").Text="●  Автозапись включена";
    if(detectedPhone.HasValue)Phone(detectedPhone.Value);
    if(phoneOpen)return;
    if(roadUpdate!=null)roadUpdate();
    if(checkNumber)nextId=at.AddSeconds(5);
    ConfirmNumber(number);
+   ShowMarketMarks();
    UpdateMarket(found);
    if(r.IsEmpty){
     if(++missing>=3&&current!=null){current=null;}
@@ -366,7 +356,7 @@ partial class Fish {
    }
    missing=0;
    if(c==null){Get<System.Windows.Controls.TextBlock>(hud,"auto").Text="Не прочитано · "+Shortcut(0);return;}
-   if(current==null){Switch(0);current=c;Add(c);RebuildProfile();Refresh();Get<System.Windows.Controls.TextBlock>(hud,"auto").Text="●  Автозапись включена";ReadNotice("Улов записан",c.Name+" · "+c.Weight+" г");}
+   if(current==null){Switch(0);current=c;Add(c);RebuildProfile();Refresh();Get<System.Windows.Controls.TextBlock>(hud,"auto").Text="●  Автозапись включена";}
   }catch(Exception ex){
    Get<System.Windows.Controls.TextBlock>(hud,"auto").Text=engine==null?"Проверьте русский OCR Windows":"Ошибка записи · "+Shortcut(0);
    System.Diagnostics.Debug.WriteLine(ex);

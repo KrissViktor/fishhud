@@ -160,7 +160,8 @@ partial class Fish {
  static void ApplyVisibility(){
   bool show=!hidden&&!phoneOpen;
   if(show&&!waiting&&mode==0)hud.Show();
-  else{hud.Hide();toast.Hide();}
+  else hud.Hide();
+  if(!show)marketLayer.Hide();
   if(show&&RecordingDrive)driver.Show();else driver.Hide();
   if(idle!=null){if(show&&waiting)idle.Show();else idle.Hide();}
  }
