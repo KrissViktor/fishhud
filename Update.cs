@@ -5,7 +5,7 @@ using System.Diagnostics;
 using System.Security.Cryptography;
 using System.Windows;
 using System.Reflection;
-[assembly: AssemblyVersion("6.1.3.0")]
+[assembly: AssemblyVersion("6.1.4.0")]
 partial class Fish {
  static readonly Version Build=Assembly.GetExecutingAssembly().GetName().Version;
  const string Source="https://raw.githubusercontent.com/KrissViktor/fishhud/main/";
@@ -45,7 +45,6 @@ partial class Fish {
   bool accepted=false;
   string temp=null;
   try{
-   ServicePointManager.SecurityProtocol=SecurityProtocolType.Tls12;
    string digest;
    string manifest=System.Text.Encoding.ASCII.GetString(Fetch("update.txt",256,6500)).Trim();
    var version=Newer(manifest,out digest);

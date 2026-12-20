@@ -440,6 +440,8 @@ partial class Fish {
  [STAThread] static int Main(string[] args){
   bool test=args.Contains("--test");
   try{
+   // The updater relaunches with --updated, skipping CheckVersion.
+   System.Net.ServicePointManager.SecurityProtocol=System.Net.SecurityProtocolType.Tls12;
    bool first;
    using(var guard=new System.Threading.Mutex(true,test?"FishOverTest":"FishOverHUD",out first)){
     if(!first&&!args.Contains("--updated"))return 1;
@@ -452,6 +454,8 @@ partial class Fish {
      prices.Add(a[0],Number(a[1],out r)?(decimal?)r:null);
     }
     if(test){
+     if((System.Net.ServicePointManager.SecurityProtocol & System.Net.SecurityProtocolType.Tls12)==0)
+      throw new Exception("TLS 1.2 unavailable on startup");
      if(args.Length>2 && args[1]=="--journal"){
       foreach(var file in Directory.GetFiles(args[2],"*.xml"))
        using(var input=File.OpenRead(file))Add((Catch)xml.Deserialize(input));
@@ -533,7 +537,7 @@ partial class Fish {
      if(args.Length==3&&args[1]=="--sync-test")return TestSync(args[2]);
      if(args.Length>2&&args[1]=="--switch")return ModeTest(args[2]);
      if(args.Length>2&&args[1]=="--reports")return Overlay.TestReports(args[2]);
-     if(args.Length>1)Probe(args[1]);
+     if(args.Length>1&&args[1]!="--updated")Probe(args[1]);
      var at=DateTime.UtcNow;
      Add(new Catch{At=at,Rate=2.21m,Grams=1000,Name="Токсичный окунь"});
      if(Last.Duration(at)!="00:02:00"||Last.Sum(x=>x.Value)!=2210)throw new Exception("price");
