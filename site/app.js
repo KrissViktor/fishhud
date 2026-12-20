@@ -30,7 +30,7 @@ function marketRows(){
  })
 }
 function renderMarket(){
- const key=JSON.stringify([movement,data.prices,data.changes,data.icons])
+ const key=JSON.stringify([Math.floor(data.now/60000),movement,data.prices,data.changes,data.icons])
  if(key===marketKey){
   if(fishDialog.open&&Math.floor(data.now/60000)!==chartMinute)refreshChart()
   return
@@ -64,6 +64,8 @@ function renderMarket(){
   add(rate,'b',money(p.cents))
   add(rate,'small','/ г')
   add(card,'span',p.diff?p.delta+' за 24 ч':p.delta,'delta')
+  const signal=saleSignal(p)
+  add(card,'small',signal,'signal '+(signal.startsWith('Выше')?'up':signal.startsWith('Ниже')?'down':''))
   add(card,'small',p.changed?'Обновлено '+priceStamp(p.changed).slice(0,-3):'Начальная цена')
   card.onclick=()=>{
    activeFish=p.name;selectedTime=undefined
@@ -87,6 +89,8 @@ function drawPriceChart(p){
  chartMinute=Math.floor(now/60000)
  const points=p.rows.slice()
  if(!points.length||points[0].previous!=null)points.unshift({changed:from,cents:p.start,base:true})
+ const average=marketAverage(p)
+ el('averagePrice').textContent=average?'Средняя за доступное время · '+money(Math.round(average))+' / г · '+saleSignal(p):'Недостаточно данных для сравнения'
  const low=Math.min(...points.map(t=>t.cents)),high=Math.max(...points.map(t=>t.cents))
  const stats=el('priceFacts'),plot=el('pricePlot'),log=el('priceLog')
  for(const n of [stats,plot,log])n.replaceChildren()
@@ -159,35 +163,200 @@ function drawPriceChart(p){
 fishDialog.onclose=()=>{
  if(fishDialog.open)return
  const last=activeFish;activeFish=''
- for(const id of ['fishTitle','pricePlot','priceLog','priceFacts','pointValue'])el(id).replaceChildren()
+ for(const id of ['fishTitle','averagePrice','pricePlot','priceLog','priceFacts','pointValue'])el(id).replaceChildren()
  const card=[...el('market').children].find(c=>c.dataset.fish===last)
  if(card)card.focus({preventScroll:true})
 }
 new ResizeObserver(()=>{if(fishDialog.open)refreshChart()}).observe(el('pricePlot'))
+function dateKey(d){
+ return [d.getFullYear(),String(d.getMonth()+1).padStart(2,'0'),String(d.getDate()).padStart(2,'0')].join('-')
+}
+function periodStart(period,now){
+ const d=new Date(now)
+ if(period==='week')d.setDate(d.getDate()-(d.getDay()+6)%7)
+ if(period==='month')d.setDate(1)
+ return period==='all'?'':dateKey(d)
+}
+function periodRows(rows,period){
+ const from=periodStart(period,data.now),to=dateKey(new Date(data.now))
+ return rows.filter(r=>r.day>=from&&r.day<=to)
+}
+const revenue=rows=>rows.reduce((n,r)=>n+r.pay,0)
+const profileRows=()=>data.rows.filter(r=>!el('player').value||r.owner===+el('player').value)
+const earnings=rows=>rows.filter(r=>r.job!=='drive'&&!r.fish?.released)
+function metric(root,label,value,caption){
+ const box=add(root,'div','','metric')
+ add(box,'small',label);add(box,'strong',value)
+ if(caption)add(box,'small',caption)
+}
+function hourly(rows){
+ const fishing=new Map()
+ let income=0,seconds=0,estimated=false
+ for(const r of rows){
+  if(r.job==='truck'&&r.seconds>0){seconds+=r.seconds;income+=r.pay}
+  if(r.job!=='fish'||!r.sessionStart||!r.clock)continue
+  const key=r.owner+'/'+r.sessionStart
+  const session=fishing.get(key)||{duration:0,sum:0,est:false}
+  const elapsed=(Date.parse(r.day+'T'+r.clock+'Z')-Date.parse(r.sessionStart+'Z'))/1000
+  if(Number.isFinite(elapsed))session.duration=Math.max(session.duration,elapsed)
+  if(!r.fish?.released){
+   session.sum+=r.pay
+   if(r.fish&&r.fish.paid==null)session.est=true
+  }
+  fishing.set(key,session)
+ }
+ for(const s of fishing.values())if(s.duration>0){
+  income+=s.sum;seconds+=s.duration;estimated||=s.est
+ }
+ return seconds?(estimated?'≈ ':'')+money(Math.round(income*3600/seconds)):'—'
+}
+function dashboard(){
+ const rows=profileRows(),paid=earnings(rows),box=el('earnings')
+ box.replaceChildren()
+ const today=periodRows(paid,'day'),prev=new Date(data.now)
+ prev.setDate(prev.getDate()-1)
+ const yesterday=paid.filter(r=>r.day===dateKey(prev))
+ const change=revenue(today)-revenue(yesterday)
+ metric(box,'Сегодня',total(today),yesterday.length?(change===0?'Как вчера':(change>0?'+':'−')+money(Math.abs(change))+' к вчерашнему дню'):'Вчера нет записей')
+ metric(box,'С понедельника',total(periodRows(paid,'week')))
+ metric(box,'С начала месяца',total(periodRows(paid,'month')))
+ metric(box,'В час за месяц',hourly(periodRows(rows,'month')))
+ const days=+el('range').value,now=new Date(data.now)
+ const points=Array.from({length:days},(_,i)=>{
+  const d=new Date(now);d.setDate(d.getDate()-days+1+i)
+  const day=dateKey(d),list=paid.filter(r=>r.day===day)
+  return {day,list,fish:revenue(list.filter(r=>r.job==='fish')),truck:revenue(list.filter(r=>r.job==='truck'))}
+ })
+ const peak=Math.max(1,...points.map(d=>d.fish+d.truck))
+ const graph=el('earningBars'),hint=el('earningHint')
+ graph.replaceChildren()
+ const describe=p=>p.day.split('-').reverse().slice(0,2).join('.')+' · Рыбалка '+total(p.list.filter(r=>r.job==='fish'))+' · Рейсы '+money(p.truck)
+ const active=points.find(p=>p.day===graph.dataset.selected)||points.at(-1)
+ function showDay(p){
+  hint.replaceChildren()
+  add(hint,'span',p.day.slice(8)+'.'+p.day.slice(5,7)+' · ')
+  add(hint,'em','Рыбалка '+total(p.list.filter(r=>r.job==='fish')))
+  add(hint,'strong',' · Рейсы '+money(p.truck))
+ }
+ showDay(active)
+ for(const [i,p] of points.entries()){
+  const b=add(graph,'button')
+  b.title=describe(p);b.setAttribute('aria-label',b.title)
+  const stack=add(b,'span','','stack')
+  for(const key of ['truck','fish'])add(stack,'span','',key).style.height=p[key]/peak*100+'%'
+  add(b,'small',days===7?p.day.slice(8)+'.'+p.day.slice(5,7):i%5===0||i===days-1?p.day.slice(8):'')
+  const preview=()=>{showDay(p);graph.dataset.selected=p.day}
+  b.onmouseenter=b.onfocus=preview
+  b.onclick=()=>{preview();el('date').value=p.day;el('job').value='';car='';historyRows();el('records').scrollIntoView()}
+ }
+}
+function rankings(){
+ const board=el('board'),period=el('rankPeriod').value
+ board.replaceChildren()
+ const rows=periodRows(earnings(data.rows),period)
+ for(const job of ['fish','truck']){
+  const box=add(board,'article')
+  add(box,'strong',jobs[job])
+  const groups=new Map()
+  for(const r of rows.filter(r=>r.job===job)){
+   if(!groups.has(r.owner))groups.set(r.owner,[])
+   groups.get(r.owner).push(r)
+  }
+  let rank=0
+  for(const [id,list] of [...groups].sort((a,b)=>revenue(b[1])-revenue(a[1]))){
+   const b=add(box,'button','','rankRow'+(id===data.viewer?' mine':''))
+   add(b,'em',String(++rank).padStart(2,'0'))
+   add(b,'span',display(id));add(b,'b',total(list))
+   b.onclick=()=>{el('player').value=id;el('job').value=job;el('date').value='';car='';showPage('work');historyRows()}
+  }
+  if(!rank)add(box,'p','За этот период записей нет')
+ }
+}
+function renderClients(){
+ const root=el('clients');root.replaceChildren()
+ if(!data.canIssue)return
+ for(const c of data.clients||[]){
+  const row=add(root,'div','','clientRow')
+  const name=add(row,'div',display(c.owner))
+  add(name,'small','ПК · '+c.pc)
+  add(row,'span',c.version?'v'+c.version:'Версия неизвестна')
+  const live=c.lastSync&&!c.offline&&data.now-c.lastSync<=35000
+  const state=add(row,'div',live?'● На связи':!c.lastSync?'Нет данных':c.offline?'Отключён':'Нет связи',live?'connected':'')
+  add(state,'small',c.lastSync?priceStamp(c.lastSync):'Ожидаем синхронизацию')
+ }
+ if(!root.childElementCount)add(root,'small','Нет зарегистрированных устройств')
+}
+function marketAverage(p){
+ const now=data.now
+ let t=now-dayMs,value=p.start,area=0
+ if(p.rows.length&&p.rows[0].previous==null)t=p.rows[0].changed
+ const duration=now-t
+ for(const row of p.rows){
+  area+=value*(row.changed-t);value=row.cents;t=row.changed
+ }
+ if(duration<=0||p.kind==='new')return null
+ return (area+value*(now-t))/duration
+}
+function saleSignal(p){
+ const average=marketAverage(p)
+ if(!average)return 'Мало данных'
+ const pct=(p.cents-average)/average*100
+ if(Math.abs(pct)<0.05)return 'На уровне средней'
+ return (pct>0?'Выше':'Ниже')+' средней на '+Math.abs(pct).toLocaleString('ru-RU',{maximumFractionDigits:1})+'%'
+}
+function atlas(){
+ const picker=el('atlasPlayer'),grid=el('species'),stats=el('recordsFish')
+ const selected=el('player').value
+ const options=[['','Все игроки'],...data.owners.map(o=>[String(o.id),display(o.id)])]
+ if(picker.dataset.key!==JSON.stringify(options)){
+  picker.replaceChildren()
+  for(const [id,title] of options)add(picker,'option',title).value=id
+  picker.dataset.key=JSON.stringify(options)
+ }
+ picker.value=selected
+ const list=profileRows().filter(r=>r.job==='fish'&&!r.fish?.released)
+ const groups=new Map(data.prices.map(p=>[p.name,[]]))
+ const name=r=>r.label.split(' · ')[0]
+ for(const r of list){
+  if(!groups.has(name(r)))groups.set(name(r),[])
+  groups.get(name(r)).push(r)
+ }
+ const top=(items,key)=>items.reduce((best,r)=>!best||r[key]>best[key]?r:best,null)
+ const weight=r=>(r.fish?.approx?'≈ ':'')+r.quantity.toLocaleString('ru-RU')+' г'
+ const heavy=top(list,'quantity'),best=top(list,'pay')
+ stats.replaceChildren()
+ metric(stats,'Открыто видов',[...groups.values()].filter(g=>g.length).length+' / '+groups.size)
+ metric(stats,'Самая тяжёлая',heavy?weight(heavy):'—',heavy&&name(heavy))
+ metric(stats,'Самая дорогая',best?total([best]):'—',best&&name(best))
+ grid.replaceChildren()
+ for(const [species,items] of [...groups].sort((a,b)=>b[1].length-a[1].length||a[0].localeCompare(b[0],'ru'))){
+  const card=add(grid,'div','',items.length?'specimen':'specimen unseen')
+  add(card,'strong',species)
+  if(data.icons.includes(species)){
+   const img=add(card,'img');img.alt='';img.loading='lazy';img.src='/icon/'+encodeURIComponent(species)
+  }else add(card,'small','Нет изображения')
+  add(card,'span',items.length?'В улове · '+items.length:'Ещё не поймана')
+  if(items.length){
+   const record=top(items,'quantity')
+   add(card,'b','Рекорд · '+weight(record))
+   add(card,'small',record.day.split('-').reverse().join('.')+(selected?'':' · '+display(record.owner)))
+   add(card,'small','Итого '+total(items))
+  }
+ }
+}
+el('atlasPlayer').onchange=e=>{el('player').value=e.target.value;car='';historyRows()}
+el('range').onchange=dashboard
+el('rankPeriod').onchange=rankings
 function render(){
  el('accessTab').hidden=!data.canIssue
  renderRequests(data.canIssue?data.requests:[])
  if(!data.canIssue&&!el('access').hidden)showPage('work')
- const {owners,rows,now}=data
- const name=display
- const online=el('online'),board=el('board'),player=el('player')
- board.replaceChildren()
+ const {owners,now}=data
+ const online=el('online'),player=el('player')
  if(!owners.some(o=>String(o.id)===player.value))player.value=''
  const live=o=>now-o.seen<=35000
  online.textContent='В сети '+owners.filter(live).length+' из '+owners.length
- for(const [key,title] of Object.entries(jobs)){
-  if(key==="drive")continue
-  const box=add(board,'article');add(box,'strong',title)
-  const totals=new Map()
-  for(const r of rows.filter(r=>r.job===key&&!r.fish?.released)){if(!totals.has(r.owner))totals.set(r.owner,[]);totals.get(r.owner).push(r)}
-  let rank=0
-  for(const [id,pay] of [...totals].sort((a,b)=>b[1].reduce((v,r)=>v+r.pay,0)-a[1].reduce((v,r)=>v+r.pay,0))){
-   const line=add(box,'div','','line')
-   add(line,'span',++rank);add(line,'strong',name(id));add(line,'b',total(pay))
-  }
-  if(!rank)add(box,'span','Пока нет записей')
- }
- renderMarket()
+ rankings();renderClients();renderMarket()
  const members=el('members');members.replaceChildren()
  function member(id,label,status,active){
   const pair=add(members,'div')
@@ -287,6 +456,7 @@ function catchTable(session,rows,offset){
  if(offset)wrap.scrollLeft=offset
 }
 function historyRows(){
+ dashboard();atlas()
  const root=el('history'),opened=[...root.querySelectorAll('details[open]')].map(e=>e.dataset.day)
  const offsets=new Map([...root.querySelectorAll('.catch-scroll')].map(n=>[n.parentElement.dataset.day,n.scrollLeft]))
  root.replaceChildren()
@@ -445,7 +615,8 @@ async function poll(){
   if(data){el('status').textContent='Нет связи · повтор через 10 с';return}
   el('logout').hidden=true
   renderRequests([]);el('result').textContent='';data=null;el('player').value='';el('profile').textContent='История по дням';el('modal').close();fishDialog.close();marketKey='';el('photo').removeAttribute('src')
-  for(const k of ['stats','members','tabs','cars','history','board','online','player','market','movement'])el(k).replaceChildren()
+  delete el('atlasPlayer').dataset.key
+  for(const k of ['clients','species','recordsFish','atlasPlayer','earnings','earningBars','earningHint','stats','members','tabs','cars','history','board','online','player','market','movement'])el(k).replaceChildren()
   el('content').hidden=true;el('locked').hidden=false;el('status').textContent='Нет доступа'
  }finally{setTimeout(poll,10000)}
 }

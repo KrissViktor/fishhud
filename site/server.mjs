@@ -89,6 +89,7 @@ setInterval(()=>{
  for(const [k,v] of tickets)if(v.end<Date.now()||!live(v.id))tickets.delete(k)
  sql('DELETE FROM browser_sessions WHERE expires<?').run(Date.now())
 },30000).unref()
+db.exec("CREATE TABLE IF NOT EXISTS hud_sync(device TEXT PRIMARY KEY REFERENCES devices(hash) ON DELETE CASCADE,version TEXT,lastSync INTEGER,offline INTEGER)")
 const issuer=id=>admin(id)&&sql('SELECT staticId FROM owners WHERE id=?').get(id)?.staticId==='276490'
 const html=readFileSync(new URL('./index.html',import.meta.url))
 const script=readFileSync(new URL('./app.js',import.meta.url))
@@ -183,6 +184,7 @@ const server=createServer(async(req,res)=>{
    return icon?send(200,Buffer.from(icon.jpeg),'image/jpeg'):send(404)
   }
   if(path==='/data')return send(200,{
+   clients:issuer(session.id)?sql("SELECT d.owner,substr(d.code,1,10) AS pc,s.version,s.lastSync,s.offline FROM devices d LEFT JOIN hud_sync s ON s.device=d.hash ORDER BY s.lastSync DESC").all():undefined,
    canIssue:issuer(session.id),requests:issuer(session.id)?requestsForAdmin():[],photos:sql('SELECT owner,car,slot FROM carphotos').all(),canRemove:admin(session.id),viewer:session.id,icons:sql('SELECT name FROM icons').all().map(r=>r.name),
    owners:sql('SELECT id,nick,job,seen,staticId FROM owners WHERE seen>0 OR EXISTS(SELECT 1 FROM events WHERE owner=owners.id)').all(),
    rows:sql('SELECT owner,id,day,job,label,pay,quantity,seconds,sessionStart,clock,fish,photo IS NOT NULL AS shot FROM events ORDER BY day DESC,sessionStart DESC,clock DESC').all().map(r=>({...r,fish:JSON.parse(r.fish)})),
@@ -259,7 +261,8 @@ const server=createServer(async(req,res)=>{
  }
  if(path==='/offline'){
   if(body.logout===true)clear(owner,auth)
-  sql('UPDATE owners SET seen=0 WHERE id=?').run(owner)
+  sql('UPDATE hud_sync SET offline=1 WHERE device=?').run(auth)
+  sql('UPDATE owners SET seen=coalesce((SELECT max(lastSync) FROM hud_sync JOIN devices ON hash=device WHERE owner=? AND offline=0),0) WHERE id=?').run(owner,owner)
   return send(200,{})
  }
  if(path==='/image'){
@@ -282,6 +285,8 @@ const server=createServer(async(req,res)=>{
  const put=sql('INSERT INTO events(owner,id,day,job,label,pay,quantity,seconds,sessionStart,clock,fish) VALUES(?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT(owner,id) DO UPDATE SET fish=coalesce(excluded.fish,events.fish),pay=CASE WHEN excluded.fish IS NULL AND events.fish IS NOT NULL THEN events.pay ELSE excluded.pay END,label=excluded.label,quantity=excluded.quantity,seconds=excluded.seconds,sessionStart=coalesce(excluded.sessionStart,events.sessionStart),clock=coalesce(excluded.clock,events.clock)')
  db.exec('BEGIN')
  try{
+  const version=typeof body.version==='string'&&/^\d{1,4}\.\d{1,4}\.\d{1,4}$/.test(body.version)?body.version:null
+  sql('INSERT OR REPLACE INTO hud_sync VALUES(?,?,?,0)').run(auth,version,Date.now())
   sql('UPDATE owners SET nick=?,job=?,seen=?,staticId=coalesce(staticId,?) WHERE id=?').run(body.who,body.job,Date.now(),number,owner)
   if(!Array.isArray(body.deleted??[]))throw Error()
   for(const id of body.deleted??[]){

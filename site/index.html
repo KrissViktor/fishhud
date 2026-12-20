@@ -131,6 +131,54 @@ nav{gap:8px}#tabs button,#reset,input{padding:7px 9px}
 footer{max-width:1120px;margin:0 auto;padding:0 5% 32px;color:#bcbcbc;font-size:13px;line-height:1.65}
 footer::before{content:"";display:block;border-top:1px solid #353535;margin-bottom:18px}
 footer .majesticLink{color:#eee;text-decoration:underline;text-underline-offset:3px}
+.metrics{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin:18px 0}
+.metric,.incomePanel,.specimen,#clients{border:1px solid #353535;border-radius:15px;background:#1d1d1d}
+.metric{display:grid;align-content:start;padding:16px;gap:4px;overflow-wrap:anywhere}
+.metric:first-child{background:linear-gradient(115deg,#49172b,#241921);border-color:#963453}
+.metric strong{font-size:clamp(17px,3.8cqi,26px);font-variant-numeric:tabular-nums;letter-spacing:-.03em}
+.metric small,.incomePanel small{color:#ccc}
+.incomePanel{padding:18px}
+.sectionTitle{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}
+.sectionTitle h2{margin:0}
+#earningBars{display:flex;gap:3px;margin:22px 0 8px;background:repeating-linear-gradient(#ffffff09 0 1px,transparent 1px 35px)}
+#earningBars button{padding:0;border:none;min-width:0;flex:1;background:none}
+#earningBars button:hover .stack,#earningBars button:focus-visible .stack{background:#ffffff19}
+.stack{display:flex;flex-direction:column;justify-content:end;height:140px;border-bottom:1px solid #666}
+.stack span{display:block;width:76%;align-self:center;max-width:38px}
+.stack .fish{background:#ed1855}
+.stack .truck{background:#eee}
+#earningBars small{display:block;height:18px;white-space:nowrap;margin-top:5px;font-size:11px}
+#earningHint{font-size:14px;font-weight:600;margin:12px 0}
+#earningHint em{color:#ff6394}
+#recordsFish{grid-template-columns:repeat(3,minmax(0,1fr))}
+#species{display:grid;gap:12px;grid-template-columns:repeat(auto-fit,minmax(200px,1fr))}
+.specimen{display:flex;flex-direction:column;padding:15px;gap:6px;overflow-wrap:anywhere}
+.specimen img{width:100%;height:100px;object-fit:contain}
+.unseen img{filter:grayscale(1);opacity:.5}
+#atlasPlayer{max-width:100%}
+.rankRow,.clientRow{display:grid;align-items:center;text-align:left;gap:12px;width:100%;padding:14px 6px;border:0;border-bottom:1px solid #383838;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+.rankRow{grid-template-columns:26px minmax(0,1fr) auto;background:transparent;border-radius:0}
+.rankRow span{color:white}
+.rankRow.mine{background:#421928}
+.rankRow:hover{background:#3a3336}
+.rankRow b{white-space:nowrap}
+.clientRow{grid-template-columns:1.3fr 1fr 1fr;padding:16px}
+.clientRow small{display:block;color:#bcbcbc}
+.connected{color:#6de2b2}
+.fishCard .signal{color:var(--ink,#ccc)}
+@container(max-width:480px){
+ .metric,.incomePanel{padding:12px}
+ .metric strong{font-size:16px}
+ #earningBars small{font-size:10px}
+}
+@media(max-width:620px){
+ #recordsFish,.clientRow{grid-template-columns:1fr}
+ #species{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+ .specimen{padding:10px;font-size:14px}
+ .specimen img{height:74px}
+ .rankRow{grid-template-columns:20px minmax(0,1fr);gap:6px}
+ .rankRow b{grid-column:2}
+}
 </style>
 <main><header><div class="brand"><small>KrissViktor for</small><b><a class="majesticLink" href="https://majestic-rp.ru/" rel="noreferrer">Majestic</a> - <i>HUD</i></b></div><div><span id="status">Проверка доступа…</span> <button id="logout" hidden>Выйти</button></div></header>
 <section id="locked">
@@ -146,34 +194,46 @@ footer .majesticLink{color:#eee;text-decoration:underline;text-underline-offset:
 <details><summary>Первая установка</summary><ol><li>Распакуйте архив и запустите FishHUD.exe.</li><li>В настройках укажите ник и статик, затем отправьте заявку.</li><li>После одобрения включите синхронизацию и откройте сайт через трей.</li></ol></details></article>
 </div></section>
 <section id="content" hidden>
-<nav id="pages" aria-label="Разделы"><button data-page="work">История</button><button data-page="ranking">Рейтинг</button><button data-page="prices">Рыбный рынок</button><button id="accessTab" data-page="access" hidden>Доступ</button></nav>
+<nav id="pages" aria-label="Разделы"><button data-page="work">Обзор</button><button data-page="atlas">Атлас рыб</button><button data-page="ranking">Рейтинг</button><button data-page="prices">Рыбный рынок</button><button id="accessTab" data-page="access" hidden>Доступ</button></nav>
 <div id="work">
 <aside><h2>Игроки <small id="online"></small></h2>
 <input type="search" id="search" placeholder="Ник или статик" aria-label="Найти игрока">
 <div id="members"></div></aside>
 <section class="journal">
-<small>ЖУРНАЛ РАБОТЫ</small><h1 id="profile"></h1>
+<small>ОБЗОР ИГРОКА</small><h1 id="profile"></h1>
 <input type="hidden" id="player"><input type="hidden" id="job">
-<div id="tabs"></div><div id="cars"></div>
+<div id="earnings" class="metrics"></div>
+<div class="incomePanel">
+<div class="sectionTitle"><h2>Заработок по дням</h2><select id="range" aria-label="Дни на графике"><option value="7">7 дней</option><option value="30">30 дней</option></select></div>
+<div id="earningBars"></div><div id="earningHint"></div>
+<small>Выберите день, чтобы открыть записи. ≈ включает оценку непроданной рыбы. В расчёт за час входят рейсы с известной длительностью и время между первым и последним уловом сессии.</small>
+</div>
+<h2 id="records">Журнал работы</h2><div id="tabs"></div><div id="cars"></div>
 <nav><label>Дата <input id="date" type="date"></label><button id="reset">Сбросить фильтры</button></nav>
 <div id="stats"></div><small>≈ В итог включена оценка рыбы без суммы продажи. Отпущенные рыбы исключены.</small><h2>История по дням</h2><div id="history"></div>
 </section></div>
+<section id="atlas" hidden>
+<h1>Атлас рыб</h1><label>Игрок <select id="atlasPlayer"></select></label>
+<p>Рекорды за всё время по сохранённому улову. Отпущенные рыбы исключены. ≈ означает примерный вес или оценочную стоимость.</p>
+<div id="recordsFish" class="metrics"></div><div id="species"></div>
+</section>
 <section id="access" hidden>
-<h1>Доступ к оверлею</h1>
+<h1>Доступ к оверлею</h1><h2>Синхронизация HUD</h2>
+<p>Последняя успешная синхронизация по каждому ПК. Версия видна начиная с HUD 6.3.9.</p><div id="clients"></div><h2>Регистрация</h2>
 <article><strong>Заявки на регистрацию</strong>
 <p>Сверьте ник, статик и код ПК с игроком. Дополнительный ПК получит доступ к существующему профилю. Заявки действуют 7 дней.</p>
 <div id="requests"></div><p id="result" role="status"></p></article></section>
-<section id="ranking" hidden><h1>Рейтинг по выручке</h1><p>≈ Включена оценка рыбы без суммы продажи.</p><div id="board"></div></section>
+<section id="ranking" hidden><h1>Рейтинг по выручке</h1><label>Период <select id="rankPeriod"><option value="day">Сегодня</option><option value="week">С понедельника</option><option value="month">С начала месяца</option><option value="all" selected>Всё время</option></select></label><p>≈ Включена оценка рыбы без суммы продажи.</p><div id="board"></div></section>
 <section id="prices" hidden>
 <h1>Рыбный рынок</h1>
-<p>Цены за грамм и изменения за 24 часа. Выберите рыбу, чтобы открыть график.</p>
+<p>Цены за грамм и изменения за 24 часа. Для продажи сравниваем цену со средней за 24 часа с учётом времени действия каждой цены. Выберите рыбу, чтобы открыть график.</p>
 <div id="movement" role="group" aria-label="Динамика цен"></div>
 <div id="market"></div>
 </section>
 <dialog id="fishDialog" aria-labelledby="fishTitle">
 <form method="dialog"><h2 id="fishTitle"></h2><button aria-label="Закрыть график">×</button></form>
 <small>Цена за грамм · последние 24 часа · местное время</small>
-<div id="priceFacts"></div>
+<div id="priceFacts"></div><small id="averagePrice"></small>
 <div id="pricePlot"></div>
 <output id="pointValue"></output>
 <h3>История цен</h3>

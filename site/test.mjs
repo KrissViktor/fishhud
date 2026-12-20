@@ -25,7 +25,7 @@ try{
  register(1,key,'a'.repeat(64))
  const post=(path,payload,k=key,d='a'.repeat(64))=>fetch(base+path,{method:'POST',headers:{'X-Hud-Device':d,Authorization:'Bearer '+k},body:JSON.stringify(payload)})
  const row={id:'f12345678-0000-4000-abcd-0123456789ab',job:'fish',day:'2026-12-19',label:'Рыба',pay:15.23,quantity:817,seconds:0}
- const info={login:"a".repeat(64),staticId:'123456',who:'Example User',job:'Рыбалка',shots:true,open:true,data:[row]}
+ const info={version:'6.3.9',login:"a".repeat(64),staticId:'123456',who:'Example User',job:'Рыбалка',shots:true,open:true,data:[row]}
  assert.equal((await fetch(base+'/data')).status,401)
  assert.equal((await post('/sync',info,'wrong')).status,401)
  const timing={sessionStart:'2026-12-19T19:07:02',clock:'19:44:41'}
@@ -39,6 +39,7 @@ try{
  const get=path=>fetch(base+path,{headers})
  await post('/sync',{...info,who:'Updated User',open:false})
  const data=await (await get('/data')).json()
+ assert.equal(data.clients,undefined)
  assert.equal(data.owners[0].nick,'Updated User')
  assert.equal(data.owners[0].staticId,'123456')
  assert.equal((await post('/sync',{...info,staticId:'654321'})).status,409)
@@ -135,7 +136,11 @@ try{
  assert.equal(released.pay,0);assert.equal(released.fish.released,true)
  assert.equal(await syncFish(fish,[fid]),undefined)
  assert.equal(await syncFish(fish),undefined)
+ const clients=(await (await get('/data')).json()).clients
+ assert.ok(clients.some(c=>c.owner===1&&c.version==='6.3.9'&&c.lastSync>0&&c.offline===0))
+ assert.ok(clients.every(c=>!c.hash&&!c.device))
  await post('/offline',{})
+ assert.ok((await (await get('/data')).json()).clients.some(c=>c.owner===1&&c.offline===1))
  assert.equal((await get('/data')).status,200)
  const resumed={...info,staticId:'276490',open:false}
  assert.equal((await post('/sync',resumed)).status,200)

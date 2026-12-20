@@ -176,7 +176,7 @@ partial class Fish {
      }catch(IOException){}catch(UnauthorizedAccessException){}
     }
     var deleted=Directory.GetFiles(folder,"*.deleted").Select(p=>"f"+Path.GetFileNameWithoutExtension(p).Replace("-","")).Where(id=>Regex.IsMatch(id,"^f[a-f0-9]{32}$")).ToArray();
-    string reply=Send("/sync",new {who,job,shots,open,data,staticId,deleted,login=windowsLogin});
+    string reply=Send("/sync",new {who,job,shots,open,data,staticId,deleted,login=windowsLogin,version=Build.ToString(3)});
     var result=json.Deserialize<Dictionary<string,object>>(reply);
     if(shots&&!open){
      var ids=result.ContainsKey("pending")?((System.Collections.IEnumerable)result["pending"]).Cast<string>():new[]{(string)result["need"]};
