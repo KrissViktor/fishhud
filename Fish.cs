@@ -30,11 +30,13 @@ public class Catch : System.ComponentModel.INotifyPropertyChanged {
  public int Grams;
  public decimal? Rate;
  public decimal? Paid;
+ public bool Released;
+ public decimal? Income {get{return Released?0m:Paid??Value;}}
  public decimal? Value {get{return Grams*Rate;}}
  public string Time {get{return At.ToLocalTime().ToString("HH:mm:ss");}}
  public static string Money(decimal? n){return n.HasValue?"$"+n.Value.ToString("N2"):"—";}
  public string Estimate {get{return Money(Value);}}
- public string Sale {get{return Money(Paid);}}
+ public string Sale {get{return Released?"Отпущен":Paid.HasValue?Money(Paid):Value.HasValue?"≈ "+Estimate:"—";}}
 }
 public class Trip : List<Catch> {
  public string Caption {get{return ToString();}}
@@ -44,8 +46,11 @@ public class Trip : List<Catch> {
   var d=(Live(now)?now:this.Last().At)-this[0].At+TimeSpan.FromMinutes(2);
   return ((int)d.TotalHours).ToString("00")+d.ToString(@"\:mm\:ss");
  }
- public string Total {get{return Catch.Money(this.Sum(c=>c.Value??0))+(this.Any(c=>c.Rate==null)?" + ?":"");}}
- public override string ToString(){return this[0].At.ToLocalTime().ToString("dd.MM.yy   HH:mm:ss")+"    ·    "+Count+" рыб.    ·    "+Total;}
+ public IEnumerable<Catch> Kept {get{return this.Where(c=>!c.Released);}}
+ public long Weight {get{return Kept.Sum(c=>(long)c.Grams);}}
+ public string Total {get{return Catch.Money(Kept.Sum(c=>c.Value??0))+(Kept.Any(c=>c.Rate==null)?" + ?":"");}}
+ public string Income {get{return (Kept.Any(c=>!c.Paid.HasValue&&c.Value.HasValue)?"≈ ":"")+Catch.Money(Kept.Sum(c=>c.Income??0))+(Kept.Any(c=>!c.Income.HasValue)?" + ?":"");}}
+ public override string ToString(){return this[0].At.ToLocalTime().ToString("dd.MM.yy   HH:mm:ss")+"    ·    "+Kept.Count()+" рыб.    ·    "+Total;}
 }
 partial class Fish {
  [DllImport("user32.dll")] static extern bool RegisterHotKey(IntPtr h,int id,int mods,int key);
@@ -252,9 +257,9 @@ partial class Fish {
   Get<TextBlock>(hud,"clock").Text=t.Duration(now);
   Get<TextBlock>(hud,"state").Text=t.Count==0?"Ожидание первой рыбы":t.Live(now)?"Стоимость улова ≈":"Сессия завершена  ·  оценка";
   Get<TextBlock>(hud,"sum").Text=t.Total;
-  Get<TextBlock>(hud,"count").Text="Поймано   "+t.Count;
-  Get<TextBlock>(hud,"weight").Text=(t.Sum(c=>(long)c.Grams)/1000m).ToString("0.###")+" кг";
-  Get<TextBlock>(hud,"paid").Text="Получено    "+Catch.Money(t.Sum(c=>c.Paid??0));
+  Get<TextBlock>(hud,"count").Text="В улове   "+t.Kept.Count();
+  Get<TextBlock>(hud,"weight").Text=(t.Weight/1000m).ToString("0.###")+" кг";
+  Get<TextBlock>(hud,"paid").Text="Итого    "+t.Income;
   if(now>=until)toast.Hide();
  }
  static void Open(Window w){
@@ -302,6 +307,18 @@ partial class Fish {
  static bool Number(string s,out decimal x){
   return decimal.TryParse(s.Replace(',','.'),NumberStyles.AllowDecimalPoint,CultureInfo.InvariantCulture,out x)&&x>=0&&x<=1000000000;
  }
+ static void DeleteCatch(Trip t,Catch c){
+  if(c.EndsSession&&t.Count>1&&t.Last()==c){
+   var prev=t[t.Count-2];prev.EndsSession=true;
+   try{Save(prev);}catch{prev.EndsSession=false;throw;}
+  }
+  // An explicit deletion survives offline use. Never infer deletion from a partial journal.
+  var marker=Path.ChangeExtension(c.Shot,"deleted");
+  File.Move(Path.ChangeExtension(c.Shot,"xml"),marker);
+  t.Remove(c);
+  try{File.WriteAllText(marker,"");File.Delete(c.Shot);}
+  catch(Exception e){MessageBox.Show("Запись удалена. Не удалось очистить файл на диске. "+e.Message);}
+ }
  static Window History(){
   var w=Layer(@"<StackPanel Name='listView'><Grid><TextBlock FontSize='23' FontWeight='SemiBold'>Журнал рыбалки</TextBlock><Button Name='exit' HorizontalAlignment='Right'>Закрыть   Esc</Button></Grid>
 <ScrollViewer Name='scroll' VerticalScrollBarVisibility='Auto' Margin='0,14,0,0'>
@@ -314,10 +331,13 @@ partial class Fish {
 <DataGridTextColumn Header='Граммы' Binding='{Binding Weight}' Width='85'/>
 <DataGridTextColumn Header='$/г' Binding='{Binding UnitPrice}' Width='66'/>
 <DataGridTextColumn Header='Оценка' Binding='{Binding Estimate}' Width='125'/>
-<DataGridTextColumn Header='Получено' Binding='{Binding Sale}' Width='125'/>
+<DataGridTextColumn Header='Итого' Binding='{Binding Sale}' Width='125'/>
 </DataGrid.Columns></DataGrid></StackPanel></ScrollViewer>
 <StackPanel Orientation='Horizontal' Margin='0,16,0,0'>
-<Button Name='shot'>Снимок</Button><Button Name='species' Margin='8,0'>Этот вид</Button><Button Name='all'>Все непроданные</Button><TextBlock Name='selected' Width='184' Margin='16,6,0,0'>Выделено: 0</TextBlock><TextBox Name='amount' Width='108'/><Button Name='save' Margin='10,0,0,0'>Сохранить</Button></StackPanel></StackPanel>
+<Button Name='shot'>Снимок</Button><Button Name='species' Margin='8,0'>Этот вид</Button><Button Name='all'>Все непроданные</Button><TextBlock Name='selected' Width='184' Margin='16,6,0,0'>Выделено: 0</TextBlock><TextBox Name='amount' Width='108'/><Button Name='save' Margin='10,0,0,0'>Сохранить</Button></StackPanel>
+<DockPanel Margin='0,10,0,0'><Button DockPanel.Dock='Right' Name='removeFish' Background='#FFB7B7' IsEnabled='False'>Удалить запись</Button>
+<CheckBox Name='releaseFish' Foreground='White' VerticalAlignment='Center' IsEnabled='False'>Отпущен</CheckBox>
+<TextBlock Margin='20,0,0,0' Foreground='#BAD1DB' VerticalAlignment='Center'>≈ оценка вместо суммы продажи · Отпущенные рыбы не входят в итог</TextBlock></DockPanel></StackPanel>
 <StackPanel Name='viewer' Visibility='Collapsed'>
 <Grid Margin='0,0,0,10'><TextBlock Name='caption' FontSize='18' VerticalAlignment='Center'/><Button Name='back' HorizontalAlignment='Right'>Назад   Esc</Button></Grid>
 <Image Name='pic' Stretch='Uniform'/>
@@ -325,7 +345,7 @@ partial class Fish {
   var sessions=Get<StackPanel>(w,"sessions");var rows=Get<DataGrid>(w,"rows");
   var amount=Get<TextBox>(w,"amount");
   Get<Button>(w,"exit").Click+=delegate{w.Close();};
-  Get<ScrollViewer>(w,"scroll").Height=Math.Max(180,Math.Min(490,SystemParameters.PrimaryScreenHeight-205));
+  Get<ScrollViewer>(w,"scroll").Height=Math.Max(180,Math.Min(490,SystemParameters.PrimaryScreenHeight-260));
   rows.Visibility=Visibility.Collapsed;
   var headers=new Dictionary<Trip,Button>();
   Trip expanded=null;
@@ -336,7 +356,7 @@ partial class Fish {
     var start=t[0].At.ToLocalTime().AddMinutes(-2);
     var end=t.Last().At.ToLocalTime();
     var stop=t.Live(now)?"идёт":end.ToString(start.Date==end.Date?"HH:mm":"dd.MM HH:mm");
-    var fields=new[]{expanded==t?"−":"+",start.ToString("dd.MM.yyyy"),start.ToString("HH:mm")+" – "+stop,t.Duration(now),t.Count.ToString(),(t.Sum(x=>(long)x.Grams)/1000m).ToString("0.###"),t.Total,Catch.Money(t.Sum(x=>x.Paid??0))};
+    var fields=new[]{expanded==t?"−":"+",start.ToString("dd.MM.yyyy"),start.ToString("HH:mm")+" – "+stop,t.Duration(now),t.Kept.Count().ToString(),(t.Weight/1000m).ToString("0.###"),t.Total,t.Income};
     var grid=(Grid)pair.Value.Content;
     for(int i=0;i<fields.Length;i++)((TextBlock)grid.Children[i]).Text=fields[i];
    }
@@ -351,7 +371,7 @@ partial class Fish {
    }
    return grid;
   };
-  var titles=makeGrid(new[]{"","Дата","Начало – конец","Длительность","Рыб","Вес, кг","Оценка","Получено"});
+  var titles=makeGrid(new[]{"","Дата","Начало – конец","Длительность","Рыб","Вес, кг","Оценка","Итого"});
   titles.Margin=new Thickness(10,4,0,10);
   sessions.Children.Add(titles);
   if(trips.Count==0)sessions.Children.Add(new TextBlock{Text="Пока нет записей. "+Shortcut(0)+" — записать улов."});
@@ -359,18 +379,45 @@ partial class Fish {
    if(expanded==null)return;
    var fish=rows.SelectedItem as Catch;
    if(same&&fish==null){MessageBox.Show(w,"Выберите рыбу в таблице");return;}
-   var group=expanded.Where(x=>!x.Paid.HasValue&&(!same||x.Name==fish.Name)).ToList();
+   var group=expanded.Where(x=>!x.Released&&!x.Paid.HasValue&&(!same||x.Name==fish.Name)).ToList();
    rows.UnselectAll();
    foreach(var item in group)rows.SelectedItems.Add(item);
    if(group.Count==0)MessageBox.Show(w,"Нет непроданных рыб в этой группе.");
   };
   Get<Button>(w,"species").Click+=delegate{selectGroup(true);};
   Get<Button>(w,"all").Click+=delegate{selectGroup(false);};
-  rows.SelectionChanged+=delegate{
+  var release=Get<CheckBox>(w,"releaseFish");
+  var remove=Get<Button>(w,"removeFish");
+  Action updateSelection=delegate{
    var c=rows.SelectedItem as Catch;
    amount.Text=c==null||rows.SelectedItems.Count>1?"":c.Paid.ToString();
    Get<TextBlock>(w,"selected").Text="Выбрано: "+rows.SelectedItems.Count+"   ·   Сумма, $";
-   Get<Button>(w,"shot").IsEnabled=Get<Button>(w,"save").IsEnabled=amount.IsEnabled=c!=null;
+   bool one=rows.SelectedItems.Count==1;
+   release.IsEnabled=remove.IsEnabled=one;
+   release.IsChecked=one&&c.Released;
+   Get<Button>(w,"shot").IsEnabled=one;
+   Get<Button>(w,"save").IsEnabled=amount.IsEnabled=c!=null&&!rows.SelectedItems.Cast<Catch>().Any(x=>x.Released);
+  };
+  rows.SelectionChanged+=delegate{updateSelection();};
+  release.Click+=delegate{
+   var c=rows.SelectedItem as Catch;if(c==null)return;
+   c.Released=!c.Released;
+   try{Save(c);}catch(Exception ex){c.Released=!c.Released;MessageBox.Show(w,ex.Message);}
+   c.NotifyPrice();updateSelection();summary();Refresh();
+  };
+  remove.Click+=delegate{
+   var c=rows.SelectedItem as Catch;
+   if(c==null||expanded==null||rows.SelectedItems.Count!=1)return;
+   if(MessageBox.Show(w,"Удалить запись и снимок из журнала и с сайта? "+c.Name+" · "+c.Time,"Удаление улова",MessageBoxButton.YesNo,MessageBoxImage.Warning,MessageBoxResult.No)!=MessageBoxResult.Yes)return;
+   var t=expanded;
+   try{DeleteCatch(t,c);}catch(Exception ex){MessageBox.Show(w,ex.Message);return;}
+   rows.ItemsSource=null;
+   if(t.Count==0){
+    sessions.Children.Remove(headers[t]);headers.Remove(t);trips.Remove(t);expanded=null;rows.Visibility=Visibility.Collapsed;
+   }else{
+    rows.ItemsSource=t.AsEnumerable().Reverse().ToList();rows.SelectedIndex=0;
+   }
+   RebuildProfile();summary();Refresh();
   };
   Get<Button>(w,"shot").IsEnabled=Get<Button>(w,"save").IsEnabled=amount.IsEnabled=false;
   foreach(var session in trips.AsEnumerable().Reverse()){
@@ -573,6 +620,10 @@ partial class Fish {
      foreach(var t in new[]{priorTrip,liveTrip})Reprice(t,changes,c=>writes++);
      if(writes!=1||priorTrip[0].Value!=1000||liveTrip.Sum(c=>c.Value)!=1400||liveTrip[0].Paid!=900)throw new Exception("session prices");
      if(Overlay.Countdown(0)!=0||Overlay.Countdown(-1)!=3599||Overlay.Countdown(-3601)!=3599)throw new Exception("reward timer");
+     liveTrip[0].Released=true;
+     if(liveTrip.Weight!=100||liveTrip.Income!="≈ "+Catch.Money(100)||liveTrip.Total!=Catch.Money(100))throw new Exception("release");
+     liveTrip[1].Paid=0;
+     if(liveTrip.Income!=Catch.Money(0))throw new Exception("explicit zero");
      TestPreferences();
      if(ParseStaticId(" #287160 ")!="287160"||ParseStaticId("276490")!="276490"||
         ParseStaticId("")!=""||ParseStaticId("12345678901")!=null||ParseStaticId("28O160")!=null||
@@ -647,7 +698,17 @@ partial class Fish {
       if(trips.Count!=2)throw new Exception("manual split");
       if(saved.Value!=2210||saved.Paid!=2150||saved.Kind!=record.Kind)throw new Exception("storage");
      }
-     File.Delete(path);
+     record.Released=true;Save(record);
+     using(var stream=File.OpenRead(path)){
+      var restored=(Catch)xml.Deserialize(stream);
+      if(!restored.Released||restored.Income!=0||restored.Paid!=2150)throw new Exception("release storage");
+     }
+     var deletion=new Trip{record};
+     File.WriteAllText(record.Shot,"test");
+     DeleteCatch(deletion,record);
+     var marker=Path.ChangeExtension(record.Shot,"deleted");
+     if(deletion.Count!=0||File.Exists(path)||File.Exists(record.Shot)||!File.Exists(marker))throw new Exception("delete catch");
+     File.Delete(marker);
      using(driver=new Overlay()){
       hidden=true;
       double height=0;

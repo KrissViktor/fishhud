@@ -108,6 +108,20 @@ try{
  assert.equal((await revoke(2)).status,200)
  assert.equal((await get(icon)).status,404)
  assert.equal((await post('/prices',{changes:[]},key2,'b'.repeat(64))).status,410)
+ const fid='f'+'a'.repeat(32)
+ const fish={released:false,paid:null,rate:80,estimate:65360,approx:false}
+ const syncFish=async(f,deleted=[])=>{
+  const res=await post('/sync',{...info,staticId:'276490',open:false,deleted,data:[{...row,id:fid,fish:f}]})
+  assert.equal(res.status,200)
+  return (await (await get('/data')).json()).rows.find(r=>r.id===fid&&r.owner===1)
+ }
+ assert.equal((await syncFish(fish)).pay,65360)
+ assert.equal((await syncFish({...fish,paid:0})).pay,0)
+ assert.equal((await syncFish({...fish,paid:250})).pay,250)
+ const released=await syncFish({...fish,paid:250,released:true})
+ assert.equal(released.pay,0);assert.equal(released.fish.released,true)
+ assert.equal(await syncFish(fish,[fid]),undefined)
+ assert.equal(await syncFish(fish),undefined)
  await post('/offline',{})
  assert.equal((await get('/data')).status,401)
  assert.equal((await get('/photo/1/f1234567800004000abcd0123456789ab')).status,401)

@@ -16,6 +16,7 @@ class Activity {
  public string id,day,job,label;
  public string sessionStart,clock;
  public decimal pay,quantity;
+ public object fish;
  public int seconds;
  [ScriptIgnore] public string file;
  public bool? hasPhoto;
@@ -100,7 +101,7 @@ partial class Fish {
  static List<Activity> Events(){
   var data=driver.Reports().ToList();
   foreach(var t in trips)foreach(var c in t){
-   data.Add(new Activity{id="f"+Path.GetFileNameWithoutExtension(c.Shot).Replace("-",""),day=c.At.ToLocalTime().ToString("yyyy-MM-dd"),job="fish",quantity=c.Grams,label=c.Name+" · "+c.Weight+" г · "+c.Kind,pay=c.Paid??0,file=c.Shot});
+   data.Add(new Activity{id="f"+Path.GetFileNameWithoutExtension(c.Shot).Replace("-",""),day=c.At.ToLocalTime().ToString("yyyy-MM-dd"),job="fish",quantity=c.Grams,label=c.Name+" · "+c.Weight+" г · "+c.Kind,pay=c.Income??0,file=c.Shot,fish=new {released=c.Released,paid=c.Paid*100,estimate=c.Value*100,rate=c.Rate*100,approx=c.Approx}});
    data.Last().sessionStart=t[0].At.ToLocalTime().ToString("yyyy-MM-dd'T'HH:mm:ss",System.Globalization.CultureInfo.InvariantCulture);
    data.Last().clock=c.At.ToLocalTime().ToString("HH:mm:ss",System.Globalization.CultureInfo.InvariantCulture);
   }
@@ -122,7 +123,8 @@ partial class Fish {
       row.hasPhoto=length>0&&length<=3000000;
      }catch(IOException){}catch(UnauthorizedAccessException){}
     }
-    string reply=Send("/sync",new {who,job,shots,open,data,staticId});
+    var deleted=Directory.GetFiles(folder,"*.deleted").Select(p=>"f"+Path.GetFileNameWithoutExtension(p).Replace("-","")).Where(id=>Regex.IsMatch(id,"^f[a-f0-9]{32}$")).ToArray();
+    string reply=Send("/sync",new {who,job,shots,open,data,staticId,deleted});
     var result=json.Deserialize<Dictionary<string,object>>(reply);
     if(shots&&!open){
      var ids=result.ContainsKey("pending")?((System.Collections.IEnumerable)result["pending"]).Cast<string>():new[]{(string)result["need"]};

@@ -62,6 +62,8 @@ nav{gap:8px}#tabs button,#reset,input{padding:7px 9px}
 #issue label{min-width:0}
 #result{color:var(--accent)}
 #pages button[hidden]{display:none}
+.breakdown{display:block;color:#c5c5c5;font-size:13px;font-weight:400;margin-top:5px}
+.description{flex:1 1 270px}#history .released{flex:none;min-width:0;color:#ccc}
 </style>
 <main><header><b>Majestic <i>HUD</i></b><span id="status">Проверка доступа…</span></header>
 <section id="locked"><h1>Вход в Majestic HUD</h1><p>Запустите FishHUD и выберите в трее «Открыть сайт».</p></section>
@@ -76,7 +78,7 @@ nav{gap:8px}#tabs button,#reset,input{padding:7px 9px}
 <input type="hidden" id="player"><input type="hidden" id="job">
 <div id="tabs"></div><div id="cars"></div>
 <nav><label>Дата <input id="date" type="date"></label><button id="reset">Сбросить фильтры</button></nav>
-<div id="stats"></div><h2>История по дням</h2><div id="history"></div>
+<div id="stats"></div><small>≈ В итог включена оценка рыбы без суммы продажи. Отпущенные рыбы исключены.</small><h2>История по дням</h2><div id="history"></div>
 </section></div>
 <section id="access" hidden>
 <h1>Доступ к оверлею</h1>
@@ -91,7 +93,7 @@ nav{gap:8px}#tabs button,#reset,input{padding:7px 9px}
 <p id="result" role="status"></p>
 <small>Передайте файл лично игроку. Сохраните его как site.txt в %LOCALAPPDATA%\FishOver на этом ПК и перезапустите оверлей. При замене прежний ключ этого ПК перестанет работать.</small>
 </article></section>
-<section id="ranking" hidden><h1>Рейтинг по выручке</h1><div id="board"></div></section>
+<section id="ranking" hidden><h1>Рейтинг по выручке</h1><p>≈ Включена оценка рыбы без суммы продажи.</p><div id="board"></div></section>
 <section id="prices" hidden><h1>Рыбный рынок</h1><h2>Цены за грамм</h2><div id="market"></div><h2>Изменения за сутки</h2><div id="changes"></div></section>
 </section>
 <dialog id="modal"><form method="dialog"><button>Закрыть</button></form><img alt="Снимок работы" id="photo"></dialog></main>

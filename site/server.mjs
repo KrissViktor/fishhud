@@ -11,12 +11,13 @@ const digest=s=>createHash('sha256').update(s).digest('hex')
 const db=new DatabaseSync(process.env.HUD_DB||'hud.sqlite')
 db.exec('PRAGMA foreign_keys=ON; CREATE TABLE IF NOT EXISTS owners(id INTEGER PRIMARY KEY AUTOINCREMENT, hash TEXT UNIQUE, nick TEXT, job TEXT, seen INTEGER); CREATE TABLE IF NOT EXISTS events(owner INTEGER REFERENCES owners ON DELETE CASCADE,id TEXT, day TEXT,job TEXT,label TEXT,pay INTEGER,quantity REAL,seconds INTEGER,photo BLOB,PRIMARY KEY(owner,id))')
 const sql=s=>db.prepare(s)
-for(const col of ['sessionStart','clock']){
+for(const col of ['sessionStart','clock','fish']){
  if(!sql('PRAGMA table_info(events)').all().some(c=>c.name===col))db.exec('ALTER TABLE events ADD COLUMN '+col+' TEXT')
 }
 if(!sql('PRAGMA table_info(owners)').all().some(c=>c.name==='staticId'))db.exec('ALTER TABLE owners ADD COLUMN staticId TEXT')
 db.exec('CREATE UNIQUE INDEX IF NOT EXISTS static_owner ON owners(staticId)')
 db.exec('CREATE TABLE IF NOT EXISTS devices(owner INTEGER REFERENCES owners ON DELETE CASCADE, code TEXT PRIMARY KEY, hash TEXT UNIQUE NOT NULL)')
+db.exec('CREATE TABLE IF NOT EXISTS deleted_fish(owner INTEGER REFERENCES owners ON DELETE CASCADE,id TEXT,PRIMARY KEY(owner,id))')
 const validCode=v=>typeof v==='string'&&/^[a-f0-9]{64}$/.test(v)
 function canonical(id){
  if(typeof id!=='string')return ''
@@ -150,7 +151,7 @@ const server=createServer(async(req,res)=>{
   if(path==='/data')return send(200,{
    canIssue:issuer(session.id),photos:sql('SELECT owner,car,slot FROM carphotos').all(),canRemove:admin(session.id),viewer:session.id,icons:sql('SELECT name FROM icons').all().map(r=>r.name),
    owners:sql('SELECT id,nick,job,seen,staticId FROM owners WHERE seen>0 OR EXISTS(SELECT 1 FROM events WHERE owner=owners.id)').all(),
-   rows:sql('SELECT owner,id,day,job,label,pay,quantity,seconds,sessionStart,clock,photo IS NOT NULL AS shot FROM events ORDER BY day DESC,sessionStart DESC,clock DESC').all(),
+   rows:sql('SELECT owner,id,day,job,label,pay,quantity,seconds,sessionStart,clock,fish,photo IS NOT NULL AS shot FROM events ORDER BY day DESC,sessionStart DESC,clock DESC').all().map(r=>({...r,fish:JSON.parse(r.fish)})),
    prices:sql('SELECT * FROM prices ORDER BY name').all(),
    changes:sql('SELECT * FROM price_log WHERE changed>? ORDER BY changed DESC').all(Date.now()-day),
    now:Date.now()
@@ -219,10 +220,17 @@ const server=createServer(async(req,res)=>{
  if(number&&((bound&&number!==bound)||sql('SELECT id FROM owners WHERE staticId=? AND id<>?').get(number,owner)))return send(409,{error:'static_conflict'})
  const original=new Map()
  if(!live(owner))clear(owner)
- const put=sql('INSERT INTO events(owner,id,day,job,label,pay,quantity,seconds,sessionStart,clock) VALUES(?,?,?,?,?,?,?,?,?,?) ON CONFLICT(owner,id) DO UPDATE SET pay=excluded.pay,label=excluded.label,quantity=excluded.quantity,seconds=excluded.seconds,sessionStart=coalesce(excluded.sessionStart,events.sessionStart),clock=coalesce(excluded.clock,events.clock)')
+ const put=sql('INSERT INTO events(owner,id,day,job,label,pay,quantity,seconds,sessionStart,clock,fish) VALUES(?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT(owner,id) DO UPDATE SET fish=coalesce(excluded.fish,events.fish),pay=CASE WHEN excluded.fish IS NULL AND events.fish IS NOT NULL THEN events.pay ELSE excluded.pay END,label=excluded.label,quantity=excluded.quantity,seconds=excluded.seconds,sessionStart=coalesce(excluded.sessionStart,events.sessionStart),clock=coalesce(excluded.clock,events.clock)')
  db.exec('BEGIN')
  try{
   sql('UPDATE owners SET nick=?,job=?,seen=?,staticId=coalesce(staticId,?) WHERE id=?').run(body.who,body.job,Date.now(),number,owner)
+  if(!Array.isArray(body.deleted??[]))throw Error()
+  for(const id of body.deleted??[]){
+   if(typeof id!=='string'||!/^f[a-f0-9]{32}$/.test(id))throw Error()
+   sql('INSERT OR IGNORE INTO deleted_fish VALUES(?,?)').run(owner,id)
+   sql("DELETE FROM events WHERE owner=? AND id=? AND job='fish'").run(owner,id)
+  }
+  const removed=new Set(sql('SELECT id FROM deleted_fish WHERE owner=?').all(owner).map(r=>r.id))
   for(const e of body.data){
    const id=canonical(e.id)
    if(body.shots && e.job!=='drive' && e.hasPhoto!==false)original.set(id,e.id)
@@ -230,7 +238,15 @@ const server=createServer(async(req,res)=>{
    if(e.sessionStart!=null||e.clock!=null){
     if(!clean(e.sessionStart)||!clean(e.clock)||!/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d$/.test(e.sessionStart)||!/^\d\d:\d\d:\d\d$/.test(e.clock))throw Error()
    }
-   put.run(owner,id,e.day,e.job,e.label,Math.round(e.pay*100),e.quantity,e.seconds,e.sessionStart??null,e.clock??null)
+   if(removed.has(id))continue
+   let pay=Math.round(e.pay*100),fish=null
+   if(e.job==='fish'&&e.fish!=null){
+    const {released,paid,estimate,rate,approx}=e.fish
+    if(typeof released!=='boolean'||typeof approx!=='boolean'||![paid,estimate,rate].every(n=>n===null||Number.isSafeInteger(n)&&n>=0))throw Error()
+    pay=released?0:paid??estimate??0
+    fish=JSON.stringify({released,paid,estimate,rate,approx})
+   }
+   put.run(owner,id,e.day,e.job,e.label,pay,e.quantity,e.seconds,e.sessionStart??null,e.clock??null,fish)
   }
   if(!body.shots)sql('UPDATE events SET photo=NULL WHERE owner=? AND photo IS NOT NULL').run(owner)
   db.exec('COMMIT')
