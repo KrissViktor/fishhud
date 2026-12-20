@@ -277,15 +277,6 @@ partial class Fish {
  }
  [System.Runtime.InteropServices.DllImport("user32.dll")] static extern IntPtr GetForegroundWindow();
  [System.Runtime.InteropServices.DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr h,out int pid);
- static bool Game(){
-  int pid;
-  GetWindowThreadProcessId(GetForegroundWindow(),out pid);
-  if(pid==0)return false;
-  try{
-   using(var p=System.Diagnostics.Process.GetProcessById(pid))
-    return Regex.IsMatch(p.ProcessName,@"^(GTA5|GTA V|Majestic|ragemp|altv)",RegexOptions.IgnoreCase);
-  }catch(ArgumentException){return false;}
- }
  [System.Runtime.InteropServices.DllImport("user32.dll")] static extern bool GetClientRect(IntPtr window,out Rectangle client);
  [System.Runtime.InteropServices.DllImport("user32.dll")] static extern bool ClientToScreen(IntPtr window,ref Point point);
  static Rectangle GameArea(IntPtr window){
@@ -293,20 +284,12 @@ partial class Fish {
   var origin=new Point();
   // GetClientRect returns (0,0,width,height), excluding borders and the title bar.
   if(!GetClientRect(window,out client)||!ClientToScreen(window,ref origin)||client.Width<320||client.Height<240)return Rectangle.Empty;
-  return Rectangle.Intersect(new Rectangle(origin,client.Size),System.Windows.Forms.SystemInformation.VirtualScreen);
+  return new Rectangle(origin,client.Size);
  }
  static Bitmap CropGame(Bitmap screen,Rectangle bounds,Rectangle area){
   var crop=Rectangle.Intersect(bounds,area);
   crop.Offset(-bounds.Left,-bounds.Top);
   return screen.Clone(crop,PixelFormat.Format32bppArgb);
- }
- static Bitmap Capture(Rectangle area){
-  var bounds=System.Windows.Forms.Screen.FromRectangle(area).Bounds;
-  if(!bounds.Contains(area))bounds=System.Windows.Forms.SystemInformation.VirtualScreen;
-  using(var screen=new Bitmap(bounds.Width,bounds.Height,PixelFormat.Format32bppArgb)){
-   using(var g=Graphics.FromImage(screen))g.CopyFromScreen(bounds.Location,Point.Empty,bounds.Size);
-   return CropGame(screen,bounds,area);
-  }
  }
  static bool busy;
  static Catch current;
@@ -315,8 +298,9 @@ partial class Fish {
   if(clearing||busy||panel!=null)return;
   busy=true;
   try{
-   var window=GetForegroundWindow();
-   bool active=Game();
+   var window=FindGame();
+   bool active=window!=IntPtr.Zero;
+   if(!active)EndCapture();
    if(!active||missing>0||current!=null||Get<System.Windows.Controls.TextBlock>(hud,"auto").Text=="Ожидание игры")Get<System.Windows.Controls.TextBlock>(hud,"auto").Text=active?"●  Автозапись включена":"Ожидание игры";
    if(!active){if(current!=null)toast.Hide();return;}
    if(!OcrEngine.IsLanguageSupported(new Language("ru-RU"))){
@@ -324,12 +308,12 @@ partial class Fish {
     return;
    }
    var size=GameArea(window);
-   if(size.IsEmpty||window!=GetForegroundWindow())return;
+   bool received=false;
    Rectangle r=Rectangle.Empty;
    var at=DateTime.UtcNow;
    string number=null;
    bool checkNumber=staticId==""&&at>=nextId;
-   if(checkNumber)nextId=at.AddSeconds(5);
+
    var previous=current;
    Action roadUpdate=null;
    bool? detectedPhone=null;
@@ -338,8 +322,9 @@ partial class Fish {
    if(requested)cacheKey=null;
    if(at<statusUntil||requested)Get<System.Windows.Controls.TextBlock>(hud,"auto").Text=requested?"Откройте лавку продажи":marketStatus;
    var c=await System.Threading.Tasks.Task.Run(delegate{
-    using(var b=Capture(size)){
-     if(window!=GetForegroundWindow()||GameArea(window)!=size)return previous;
+    using(var b=Capture(window)){
+     if(b==null)return previous;
+     received=true;
      detectedPhone=Overlay.HasPhone(b);
      if(detectedPhone.Value)return previous;
      if(checkNumber)number=ReadNumber(b);
@@ -357,9 +342,12 @@ partial class Fish {
      return item;
     }
    });
+   if(!received){toast.Hide();Get<System.Windows.Controls.TextBlock>(hud,"auto").Text="Ожидание кадра игры";return;}
+   if(Get<System.Windows.Controls.TextBlock>(hud,"auto").Text=="Ожидание кадра игры")Get<System.Windows.Controls.TextBlock>(hud,"auto").Text="●  Автозапись включена";
    if(detectedPhone.HasValue)Phone(detectedPhone.Value);
    if(phoneOpen)return;
    if(roadUpdate!=null)roadUpdate();
+   if(checkNumber)nextId=at.AddSeconds(5);
    ConfirmNumber(number);
    UpdateMarket(found);
    if(r.IsEmpty){
@@ -379,7 +367,7 @@ partial class Fish {
    until=DateTime.UtcNow.AddSeconds(2);
    if(!toast.IsVisible)toast.Show();
   }catch(Exception ex){
-   Get<System.Windows.Controls.TextBlock>(hud,"auto").Text=engine==null?"Проверьте русский OCR Windows":"Ошибка записи · "+Shortcut(0);
+   Get<System.Windows.Controls.TextBlock>(hud,"auto").Text=stream==null?"Захват окна игры недоступен":engine==null?"Проверьте русский OCR Windows":"Ошибка записи · "+Shortcut(0);
    System.Diagnostics.Debug.WriteLine(ex);
   }finally{busy=false;}
  }

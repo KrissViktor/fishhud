@@ -515,9 +515,8 @@ partial class Fish {
    else if(k==10)ToggleHud();
    else if(k==8 && current==null && !busy){
     var c=new Catch{At=DateTime.UtcNow,Shot=Path.Combine(folder,Guid.NewGuid()+".jpg")};
-    var area=Game()?GameArea(GetForegroundWindow()):System.Drawing.Rectangle.Empty;
-    if(area.IsEmpty)area=System.Windows.Forms.Screen.PrimaryScreen.Bounds;
-    var frame=Capture(area);
+    var frame=Capture(FindGame());
+    if(frame==null){MessageBox.Show("Нет нового кадра игры. Разверните игру и повторите попытку.");return IntPtr.Zero;}
     Open(Entry(c,frame));
    }
   }catch(Exception ex){MessageBox.Show(ex.Message);}
@@ -612,6 +611,8 @@ partial class Fish {
       }
       return 0;
      }
+     if(!GameProcess("GTA5")||!GameTitle("Majestic Multiplayer (v1.28.20)")||
+        GameProcess("MajesticLauncher")||GameProcess("chrome")||GameTitle("Рабочий стол"))throw new Exception("Window filtering");
      ProfileTest();
      var priorTrip=new Trip{new Catch{Name="Альбула",At=DateTime.UtcNow,Rate=1m,Grams=1000,EndsSession=true}};
      var liveTrip=new Trip{new Catch{Name="Альбула",At=DateTime.UtcNow,Rate=1m,Grams=1000,Paid=900m},new Catch{Name="Плотва",At=DateTime.UtcNow,Grams=100,Rate=1m}};
@@ -756,7 +757,7 @@ partial class Fish {
     theme=ReadTheme();Init();hud.Show();Refresh();driver=new Overlay();driver.LoadData();
     int initial=0;if(File.Exists(ModePath))int.TryParse(File.ReadAllText(ModePath),out initial);
     Switch(initial>=0&&initial<=2?initial:0);
-    app.Exit+=delegate{driver.Dispose();};
+    app.Exit+=delegate{if(!busy)EndCapture();driver.Dispose();};
     var h=new WindowInteropHelper(hud).Handle;
     HwndSource.FromHwnd(h).AddHook(Key);
     var savedKeys=File.Exists(KeyPath)?File.ReadAllLines(KeyPath).Select(x=>{int n;return int.TryParse(x,out n)?n:0;}).ToArray():keys;
