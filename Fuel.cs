@@ -308,7 +308,7 @@ return Regex.Replace(Recognize(z),@"\s","");}}
    Stock bag=null;
    int level=0,seconds=0;
    bool pass=false;
-   try{bag=Inspect(b);pass=PassData(panel,out level,out seconds);}
+   try{bag=Inspect(frame);pass=bag==null&&(PassData(panel,out level,out seconds)||PassAtBar(frame,out level,out seconds));}
    catch(Exception e){Fish.RoadTrace("Инвентарь/F2 "+e.GetType().Name);}
    return delegate{
     Fish.ObserveMeter(dial||v!=null);if(Fish.RecordingDrive)RecordDrive(v,now);
