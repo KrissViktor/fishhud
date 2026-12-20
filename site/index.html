@@ -1,11 +1,20 @@
 <!doctype html><html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>FishHUD · История и статистика</title>
+<title>Majestic HUD · История и статистика</title>
 <style>
-*{box-sizing:border-box}body{margin:0;background:#09151c;color:#eaf4f5;font:15px/1.5 "Segoe UI",sans-serif}main{max-width:1120px;padding:36px 5%;margin:auto}header,nav,.line{display:flex;align-items:center;gap:14px;flex-wrap:wrap}header{justify-content:space-between;border-bottom:1px solid #26404a;padding-bottom:24px}b,em{color:#7fe6cb;font-style:normal}header b{font-size:21px}span,small{color:#a7bec7}h1{font-size:clamp(28px,5vw,46px);margin:38px 0 16px;letter-spacing:-.04em}h2{font-size:19px;margin-top:30px}article{padding:18px 22px;background:#102732;border:1px solid #20404b;border-radius:16px;min-width:215px;flex:1}article strong{display:block;font-size:19px}.line{padding:14px 0;border-bottom:1px solid #213943}.line strong{flex:1;min-width:160px}button,select,input{font:inherit;background:#183642;border:1px solid #31515b;border-radius:9px;color:white;padding:8px 13px;color-scheme:dark}button{cursor:pointer}button:hover,button.active{background:#80edd0;color:#09221e}#board{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:18px}#board article{min-width:0}#board .line strong{min-width:90px}dialog{background:#102732;border:none;border-radius:15px;max-width:95vw}dialog::backdrop{background:#020a10d9}img{display:block;max-height:75vh;max-width:85vw;margin:10px auto}summary{cursor:pointer;font-weight:600;padding:12px 0}details{border-bottom:1px solid #27434c}nav{margin:20px 0}
-#history details details{margin:4px 0 12px 12px;padding:0 16px;background:#102732;border-left:3px solid #31515b;border-radius:8px}
-#history details details[open]{border-left-color:#7fe6cb}
-#history summary::marker{color:#7fe6cb}
-#history time{font-variant-numeric:tabular-nums;color:#a7bec7}
+:root{--accent:#ff5387;accent-color:#ec195c}
+body{background-image:linear-gradient(155deg,#191919,transparent 55%);background-attachment:fixed}
+header b{font-weight:900;font-style:italic;letter-spacing:-.05em;color:white}
+header i{color:#ff246a}
+#status{background:#242424;padding:6px 12px;border-radius:7px;font-size:13px}
+#pages button{font-weight:700}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+#history>details[open]{box-shadow:inset 3px 0 #ec195c}
+
+*{box-sizing:border-box}body{margin:0;background-color:#101010;color:#fff;font:15px/1.5 "Segoe UI",sans-serif}main{max-width:1120px;padding:36px 5%;margin:auto}header,nav,.line{display:flex;align-items:center;gap:14px;flex-wrap:wrap}header{justify-content:space-between;border-bottom:1px solid #353535;padding-bottom:24px}b,em{color:var(--accent);font-style:normal}header b{font-size:21px}span,small{color:#bcbcbc}h1{font-size:clamp(28px,5vw,46px);margin:38px 0 16px;letter-spacing:-.04em}h2{font-size:19px;margin-top:30px}article{padding:18px 22px;background:#202020;border:1px solid #353535;border-radius:16px;min-width:215px;flex:1}article strong{display:block;font-size:19px}.line{padding:14px 0;border-bottom:1px solid #353535}.line strong{flex:1;min-width:160px}button,select,input{font:inherit;background:#292929;border:1px solid #484848;border-radius:9px;color:white;padding:8px 13px;color-scheme:dark}button{cursor:pointer}button:hover,button.active{background:#ce124d;color:#fff}#board{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:18px}#board article{min-width:0}#board .line strong{min-width:90px}dialog{background:#202020;border:none;border-radius:15px;max-width:95vw}dialog::backdrop{background:#000000da}img{display:block;max-height:75vh;max-width:85vw;margin:10px auto}summary{cursor:pointer;font-weight:600;padding:12px 0}details{border-bottom:1px solid #353535}nav{margin:20px 0}
+#history details details{margin:4px 0 12px 12px;padding:0 16px;background:#202020;border-left:3px solid #484848;border-radius:8px}
+#history details details[open]{border-left-color:var(--accent)}
+#history summary::marker{color:var(--accent)}
+#history time{font-variant-numeric:tabular-nums;color:#bcbcbc}
 #market{display:grid;grid-template-columns:repeat(auto-fit,minmax(195px,1fr));gap:12px}
 #market .line{display:grid;background:#161616;padding:14px;border-radius:12px;gap:6px}
 #market img,#market .empty{width:100%;height:118px;object-fit:contain;display:grid;place-items:center;margin:0}
@@ -15,31 +24,31 @@
 
 [hidden]{display:none!important}
 main{max-width:1260px;padding:24px 4%}
-#pages{gap:4px;border-bottom:1px solid #26404a;margin:12px 0 26px}
-#pages button{background:none;color:#b6cdd5;border:0;border-bottom:3px solid transparent;border-radius:0;padding:12px}
-#pages button.active,#pages button:hover{border-color:#80edd0;color:#80edd0}
+#pages{gap:4px;border-bottom:1px solid #353535;margin:12px 0 26px}
+#pages button{background:none;color:#d5d5d5;border:0;border-bottom:3px solid transparent;border-radius:0;padding:12px}
+#pages button.active,#pages button:hover{border-color:var(--accent);color:var(--accent)}
 #work{display:grid;grid-template-columns:280px minmax(0,1fr);gap:32px;align-items:start}
-aside{background:#10232d;border:1px solid #25424e;border-radius:18px;padding:16px;position:sticky;top:14px}
+aside{background:#202020;border:1px solid #353535;border-radius:18px;padding:16px;position:sticky;top:14px}
 aside h2{margin:0 0 14px;display:flex;align-items:center;justify-content:space-between}
-#online{font-size:13px;color:#80edd0}
-#search{width:100%;background:#09151c}
+#online{font-size:13px;color:var(--accent)}
+#search{width:100%;background:#101010}
 #members{display:grid;max-height:60vh;overflow:auto;margin-bottom:0}
 #members>div{display:flex;align-items:center}
 .member{text-align:left;flex:1;background:transparent;border-color:transparent;overflow-wrap:anywhere}
 .member small{display:block}
-.member.active em,.member:hover em,.member.active small,.member:hover small{color:#154438}
+.member.active em,.member:hover em,.member.active small,.member:hover small{color:#fff}
 #members .remove{background:none;padding:6px 9px;border:none;font-size:19px}
 #members .remove:hover{background:#632d39}
 h1{font-size:30px;margin:4px 0 20px;overflow-wrap:anywhere}
-.journal>small{letter-spacing:.13em;color:#7fe6cb}
+.journal>small{letter-spacing:.13em;color:var(--accent)}
 #stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:10px}
 #stats article{min-width:0;padding:14px;overflow-wrap:anywhere}
-#stats strong{font-variant-numeric:tabular-nums;color:#80edd0;font-size:21px}
-#history>details{background:#10232d;border-radius:12px;margin:8px 0;padding:4px 14px}
-#history details details{background:#0b1c25}
+#stats strong{font-variant-numeric:tabular-nums;color:white;font-size:21px}
+#history>details{background:#202020;border-radius:12px;margin:8px 0;padding:4px 14px}
+#history details details{background:#101010}
 #history,#board{overflow-wrap:anywhere}
 #cars:empty{display:none}
-#market .line{background:#102732}
+#market .line{background:#202020}
 @media(max-width:800px){
 #work{display:block}aside{position:static;margin-bottom:24px}
 #members{max-height:170px}#pages button{font-size:14px;padding:10px 6px}
@@ -49,8 +58,8 @@ nav{gap:8px}#tabs button,#reset,input{padding:7px 9px}
 #market .line strong{min-width:0}#market b{font-size:18px}
 }
 </style>
-<main><header><b>◈ &nbsp; FishHUD</b><span id="status">Проверка доступа…</span></header>
-<section id="locked"><h1>Вход через оверлей</h1><p>Запустите FishHUD и выберите в трее «Открыть сайт».</p></section>
+<main><header><b>Majestic <i>HUD</i></b><span id="status">Проверка доступа…</span></header>
+<section id="locked"><h1>Вход в Majestic HUD</h1><p>Запустите FishHUD и выберите в трее «Открыть сайт».</p></section>
 <section id="content" hidden>
 <nav id="pages" aria-label="Разделы"><button data-page="work">История</button><button data-page="ranking">Рейтинг</button><button data-page="prices">Рыбный рынок</button></nav>
 <div id="work">

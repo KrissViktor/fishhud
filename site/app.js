@@ -173,7 +173,13 @@ async function poll(){
    const ticket=location.hash.slice(1);history.replaceState(null,'','/')
    if(!(await fetch('/login',{method:'POST',body:JSON.stringify({ticket})})).ok)throw Error()
   }
-  data=await (await fetch('/data')).json();render()
+  const next=await (await fetch('/data')).json()
+  if(next.viewer!==data?.viewer){
+   el('player').value=next.viewer
+   car=''
+  }
+  data=next
+  render()
   el('content').hidden=false;el('locked').hidden=true;el('status').textContent='●  Подключено'
  }catch{
   data=null;el('player').value='';el('profile').textContent='История по дням';el('modal').close();el('photo').removeAttribute('src')
