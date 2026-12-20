@@ -174,6 +174,66 @@ partial class Overlay {
  File.WriteAllLines(garage+".tmp",cars.Select(c=>c.Row()));
  if(File.Exists(garage))File.Replace(garage+".tmp",garage,null);else File.Move(garage+".tmp",garage);
  }
+
+ // Match the fuel separator and the two coloured arcs independently of digit OCR.
+ static bool DialVisible(Bitmap frame,Bitmap gauge){
+  if(Divider(gauge)<0)return false;
+  int hits=0;
+  for(int deg=8;deg<=37;deg+=3){
+   double angle=deg*Math.PI/180;
+   for(int side=-1;side<=1;side+=2){
+    for(int radius=201;radius<=216;radius++){
+     var p=frame.GetPixel(3525+side*(int)(radius*Math.Cos(angle)),1865+(int)(radius*Math.Sin(angle)));
+     if(p.R>155&&p.R-p.B>90&&(side<0?p.R-p.G>75:p.G>105)){hits++;break;}
+    }
+   }
+  }
+  return hits>=8;
+ }
+ string StateFile{get{return Path.Combine(Fish.folder,"status.json");}}
+ public class StoredStatus {
+  public long rewardTicks,foodTicks;
+  public string label,time;
+  public int food=-1,water,count,drinks;
+  public bool unknown;
+  public double rate;
+ }
+ void SaveStatus(){
+  var state=new StoredStatus{rewardTicks=rewardEnd.Ticks,label=reward,foodTicks=foodAt.Ticks,time=inventoryTime,rate=rate};
+  if(supplies!=null){
+   state.food=supplies.food;state.water=supplies.water;state.count=supplies.count;
+   state.drinks=supplies.drinks;state.unknown=supplies.unknown;
+  }
+  try{
+   File.WriteAllText(StateFile+".tmp",new System.Web.Script.Serialization.JavaScriptSerializer().Serialize(state));
+   if(File.Exists(StateFile))File.Replace(StateFile+".tmp",StateFile,null);
+   else File.Move(StateFile+".tmp",StateFile);
+  }catch(IOException){}catch(UnauthorizedAccessException){}
+ }
+ void RestoreStatus(){
+  if(!File.Exists(StateFile))return;
+  try{
+   var v=new System.Web.Script.Serialization.JavaScriptSerializer().Deserialize<StoredStatus>(File.ReadAllText(StateFile));
+   if(v==null)return;
+   if(v.rewardTicks>0&&v.rewardTicks<=DateTime.MaxValue.Ticks){
+    rewardEnd=new DateTime(v.rewardTicks,DateTimeKind.Utc);reward=v.label??"";
+   }
+   if(v.food<0||v.food>100||v.water<0||v.water>100||v.foodTicks<=0||v.foodTicks>DateTime.UtcNow.Ticks)return;
+   foodAt=new DateTime(v.foodTicks,DateTimeKind.Utc);
+   rate=v.rate>=0&&v.rate<=100?v.rate:0;
+   inventoryTime=v.time??"";
+   supplies=new Stock{food=v.food,water=v.water,count=v.count,drinks=v.drinks,unknown=v.unknown};
+  }catch(Exception e){System.Diagnostics.Debug.WriteLine(e.Message);}
+ }
+ internal static void TestStatus(){
+  using(var a=new Overlay())using(var b=new Overlay()){
+   a.rewardEnd=DateTime.UtcNow.AddSeconds(3377);a.reward="Ур. 61";a.SaveStatus();
+   a.foodAt=DateTime.UtcNow.AddMinutes(-2);a.rate=.5;a.supplies=new Stock{food=67,water=84,count=12,drinks=4};a.SaveStatus();
+   b.RestoreStatus();
+   if(b.rewardEnd!=a.rewardEnd||b.reward!=a.reward||b.Food!=66||b.supplies.water!=84||b.supplies.count!=12)throw new Exception("HUD restore");
+   File.Delete(a.StateFile);
+  }
+ }
  internal Action Measure(Bitmap frame){
   long now=road.ElapsedMilliseconds;
   if(now<nextDrive)return null;
@@ -181,15 +241,17 @@ partial class Overlay {
   using(var b=new Bitmap(frame,W,H))
   using(var a=b.Clone(new Rectangle(3400,1800,340,270),b.PixelFormat))
   using(var panel=b.Clone(new Rectangle(810,650,640,200),b.PixelFormat)){
+   bool dial=DialVisible(b,a);
    var v=Meter(a);
    if(v!=null)v.plate=Plate(b);
    var bag=Inspect(b);
    int level,seconds;
    bool pass=PassData(panel,out level,out seconds);
    return delegate{
-    Fish.ObserveMeter(v!=null);if(Visible)RecordDrive(v,now);
+    Fish.ObserveMeter(dial||v!=null);if(Visible)RecordDrive(v,now);
     if(bag!=null){ObserveFood(bag.food);supplies=bag;inventoryTime=DateTime.Now.ToString("HH:mm");}
     if(pass){rewardEnd=DateTime.UtcNow.AddSeconds(seconds);reward=level>0?"Ур. "+level:"Награда";}
+    if(bag!=null||pass)SaveStatus();
     if(Visible){SaveGarage();Invalidate();}
    };
   }

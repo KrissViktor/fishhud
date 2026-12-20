@@ -21,7 +21,7 @@ partial class Overlay : IDisposable {
  }
  System.Windows.Window card;
  bool Visible{get{return card!=null&&card.IsVisible;}}
- internal void LoadData(){LoadGarage();LoadTrips();road.Start();}
+ internal void LoadData(){LoadGarage();LoadTrips();RestoreStatus();road.Start();}
  internal void SetMode(bool truck){tracking=truck;}
  internal void Hide(){if(Visible)card.Hide();}
  public void Dispose(){if(card!=null&&!card.Dispatcher.HasShutdownStarted)card.Close();}
@@ -146,18 +146,18 @@ partial class Fish {
  }
  internal static void ObserveMeter(bool visible){
   var now=DateTime.UtcNow;
-  if(!visible){firstMeter=DateTime.MinValue;return;}
-  if((now-lastMeter).TotalSeconds>5||firstMeter==DateTime.MinValue)firstMeter=now;
+  if(!visible){if((now-lastMeter).TotalSeconds>8)firstMeter=DateTime.MinValue;return;}
+  if((now-lastMeter).TotalSeconds>8||firstMeter==DateTime.MinValue)firstMeter=now;
   lastMeter=now;if(mode!=0)lastAction=now;
-  if(mode==0&&(now-firstMeter).TotalSeconds>=60)Switch(2);
-  else if(waiting&&mode!=0)Switch(mode);
+  if(waiting&&now>firstMeter)Switch(driver.session!=0?1:2);
+  else if(mode==0&&(now-firstMeter).TotalSeconds>=60)Switch(2);
  }
  static void IdleTick(){
   if(hidden||phoneOpen||panel!=null||driver==null)return;
   var now=DateTime.UtcNow;
   if(Last.Live(now)||Last.Count==0)closedAt=DateTime.MinValue;
   else if(closedAt==DateTime.MinValue)closedAt=now;
-  if(!waiting&&driver.session==0&&!requested&&current==null&&(now-lastMeter).TotalSeconds>6&&
+  if(!waiting&&driver.session==0&&!requested&&current==null&&(now-lastMeter).TotalSeconds>8&&
    ((now-lastAction).TotalMinutes>=15||(mode==0&&closedAt!=DateTime.MinValue&&(now-closedAt).TotalMinutes>=4&&(now-lastAction).TotalMinutes>=4))){
    if(idle==null)idle=Card(@"<TextBlock Name='idleTitle' Foreground='#88EAD6' FontWeight='Bold'/><TextBlock Name='idleInfo' Margin='0,6,0,0' FontSize='12'/>");
    waiting=true;driver.Hide();hud.Hide();toast.Hide();idle.Show();

@@ -202,6 +202,7 @@ partial class Fish {
 <Viewbox StretchDirection='DownOnly' HorizontalAlignment='Left' Margin='41,0,8,0'><StackPanel Orientation='Horizontal'><TextBlock FontWeight='Bold' FontSize='13'>РЫБАЛКА</TextBlock><TextBlock Name='version' Margin='6,0,0,0' VerticalAlignment='Center' FontSize='11' Foreground='#B3B7D4DC'/></StackPanel></Viewbox>
 <TextBlock Name='clock' Grid.Column='1' HorizontalAlignment='Right' FontFamily='Consolas' FontSize='17' Foreground='#85EFD6'/></Grid>
 <TextBlock Name='auto' Foreground='#85EFD6' FontSize='12' Margin='0,8,0,0'>Ожидание игры</TextBlock>
+<TextBlock Name='driveCountdown' Foreground='#85EFD6' FontSize='12' Visibility='Collapsed'/>
 <TextBlock Name='state' Margin='0,15,0,1' Foreground='#ACC4D1'/>
 <Viewbox StretchDirection='DownOnly' HorizontalAlignment='Left'><TextBlock Name='sum' FontSize='31' FontWeight='SemiBold' Foreground='#87F0D4'/></Viewbox>
 <Grid Margin='0,9,0,12'><TextBlock Name='count' FontWeight='SemiBold'/><TextBlock Name='weight' HorizontalAlignment='Right'/></Grid>
@@ -244,6 +245,10 @@ partial class Fish {
    driver.Invalidate();
   }
   var t=Last; var now=DateTime.UtcNow;
+  var countdown=Get<TextBlock>(hud,"driveCountdown");
+  bool detected=mode==0&&firstMeter!=DateTime.MinValue&&(now-lastMeter).TotalSeconds<=8;
+  countdown.Visibility=detected?Visibility.Visible:Visibility.Collapsed;
+  if(detected)countdown.Text="За рулём через "+Math.Max(0,60-(int)(now-firstMeter).TotalSeconds)+" с";
   Get<TextBlock>(hud,"clock").Text=t.Duration(now);
   Get<TextBlock>(hud,"state").Text=t.Count==0?"Ожидание первой рыбы":t.Live(now)?"Стоимость улова ≈":"Сессия завершена  ·  оценка";
   Get<TextBlock>(hud,"sum").Text=t.Total;
@@ -655,9 +660,15 @@ partial class Fish {
       folder=Path.Combine(Path.GetTempPath(),Guid.NewGuid().ToString("N"));
       Directory.CreateDirectory(folder);
       try{
-       mode=0;lastMeter=DateTime.UtcNow;firstMeter=lastMeter.AddSeconds(-61);
+       Overlay.TestStatus();
+       mode=0;lastMeter=DateTime.UtcNow.AddSeconds(-3);firstMeter=lastMeter.AddSeconds(-58);
+       ObserveMeter(false);
        ObserveMeter(true);
        if(mode!=2||Last.Last().EndsSession)throw new Exception("driving interrupted fishing");
+       mode=0;waiting=true;ObserveMeter(true);
+       if(mode!=0)throw new Exception("single dial detection");
+       firstMeter=DateTime.UtcNow.AddSeconds(-2);ObserveMeter(true);
+       if(mode!=2||waiting)throw new Exception("idle recovery");
       }finally{File.Delete(ModePath);Directory.Delete(folder);folder=original;}
      }
      return 0;
