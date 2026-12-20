@@ -573,7 +573,10 @@ partial class Fish {
      foreach(var t in new[]{priorTrip,liveTrip})Reprice(t,changes,c=>writes++);
      if(writes!=1||priorTrip[0].Value!=1000||liveTrip.Sum(c=>c.Value)!=1400||liveTrip[0].Paid!=900)throw new Exception("session prices");
      if(Overlay.Countdown(0)!=0||Overlay.Countdown(-1)!=3599||Overlay.Countdown(-3601)!=3599)throw new Exception("reward timer");
-     TestPreferences();Settings();
+     TestPreferences();
+     if(ParseStaticId(" #287160 ")!="287160"||ParseStaticId("276490")!="276490"||
+        ParseStaticId("")!=""||ParseStaticId("12345678901")!=null||ParseStaticId("28O160")!=null||
+        Get<TextBox>(Settings(),"player").Text!=staticId)throw new Exception("static ID input");
      if(args.Length==3&&args[1]=="--sync-test")return TestSync(args[2]);
      if(args.Length>2&&args[1]=="--switch")return ModeTest(args[2]);
      if(args.Length>2&&args[1]=="--reports")return Overlay.TestReports(args[2]);

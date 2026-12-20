@@ -26,12 +26,19 @@ partial class Fish {
   else File.Move(ProfilePath+".tmp",ProfilePath);
   manual=name;staticId=id;RebuildProfile();
  }
+ static string ParseStaticId(string input){
+  var text=input.Trim();
+  if(text=="")return "";
+  var match=Regex.Match(text,@"^[#№]?\s*([0-9]{1,10})$");
+  return match.Success?match.Groups[1].Value:null;
+ }
  static Window Settings(){
   var w=Layer(@"<ScrollViewer Name='scroll' VerticalScrollBarVisibility='Auto'><StackPanel>
 <TextBlock FontSize='22' FontWeight='SemiBold'>Настройки FishHUD</TextBlock>
 <TextBlock Margin='0,16,0,6'>Игровой ник</TextBlock><TextBox Name='nick' MaxLength='40'/>
 <TextBlock Foreground='#B3CCD7' TextWrapping='Wrap' Margin='0,5,0,15'>Оставьте поле пустым для определения по трём поимкам.</TextBlock>
-<TextBlock>Статик персонажа</TextBlock><TextBlock Name='player' FontSize='20' Foreground='#88EAD6'/>
+<TextBlock Margin='0,0,0,6'>Статик персонажа</TextBlock><TextBox Name='player'/>
+<TextBlock Foreground='#B3CCD7' TextWrapping='Wrap' Margin='0,5,0,0'>Введите номер из правого верхнего угла игры или оставьте поле пустым для автоопределения.</TextBlock>
 <TextBlock Name='pricesInfo' Margin='0,10,0,16' TextWrapping='Wrap'/>
 <TextBlock Name='siteInfo' TextWrapping='Wrap' Foreground='#88EAD6'/>
 <CheckBox Name='sync' Margin='0,10,0,6' Foreground='White'>Синхронизировать профиль и историю работ</CheckBox>
@@ -60,7 +67,6 @@ partial class Fish {
   sync.Click+=delegate{shots.IsEnabled=sync.IsChecked==true;};
   Action refresh=delegate{
    Get<TextBlock>(w,"siteInfo").Text=ready?url+" · "+status:"Для подключения нужен ключ в "+Config;
-   Get<TextBlock>(w,"player").Text=staticId==""?"Ожидание номера в игре":"#"+staticId;
    Get<TextBlock>(w,"pricesInfo").Text=priceState;
   };
   var timer=new DispatcherTimer{Interval=TimeSpan.FromSeconds(1)};
@@ -73,12 +79,21 @@ partial class Fish {
   update.Click+=delegate{w.Close();if(checkUpdates!=null)checkUpdates();};
   Get<Button>(w,"clear").Click+=delegate{ClearHistory();};
   var field=Get<TextBox>(w,"nick");field.Text=manual;
+  var player=Get<TextBox>(w,"player");
+  string originalId=staticId;
+  player.Text=originalId;
   Get<Button>(w,"ok").Click+=async delegate{
+   var id=player.Text==originalId?staticId:ParseStaticId(player.Text);
+   if(id==null){
+    MessageBox.Show(w,"Введите от 1 до 10 цифр, например 123456 или #123456.");
+    player.Focus();player.SelectAll();return;
+   }
    var name=field.Text.Trim();
    if(name!=""&&!Regex.IsMatch(name,@"^[\p{L}0-9_ .'-]{2,40}$")){MessageBox.Show(w,"Проверьте ник");return;}
    try{
     BindKeys(choices.Select(b=>int.Parse(b.SelectedItem.ToString().Substring(1))).ToArray(),true);
-    StoreProfile(name,staticId);
+    StoreProfile(name,id);
+    seenId="";seenCount=0;nextId=DateTime.MinValue;
     if(ready){
      bool stop=enabled&&sync.IsChecked!=true;
      SaveSync(sync.IsChecked==true,shots.IsChecked==true);
