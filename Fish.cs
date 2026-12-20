@@ -68,6 +68,13 @@ partial class Fish {
   if(File.Exists(file)) File.Replace(file+".tmp",file,null);
   else File.Move(file+".tmp",file);
  }
+ internal const int HudWidth=320;
+ internal static Window Card(string body){
+  var card=Layer(body,HudWidth,true);
+  card.Left=SystemParameters.PrimaryScreenWidth-HudWidth-24;
+  card.SizeChanged+=delegate{card.Top=Math.Max(0,(SystemParameters.PrimaryScreenHeight-card.ActualHeight)/2);};
+  return card;
+ }
  static Window Layer(string body,int width,bool passive){
   var w=(Window)XamlReader.Parse(@"<Window xmlns='http://schemas.microsoft.com/winfx/2006/xaml/presentation' WindowStyle='None' AllowsTransparency='True' Background='Transparent' Topmost='True' ShowInTaskbar='False' ResizeMode='NoResize' SizeToContent='Height' FontFamily='Segoe UI' FontSize='14' Foreground='#F4FAFF'>
 <Window.Resources>
@@ -190,7 +197,7 @@ partial class Fish {
   }
  }
  static void Init(){
-  hud=Layer(@"<Grid Name='heading'><Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width='Auto'/></Grid.ColumnDefinitions>
+  hud=Card(@"<Grid Name='heading'><Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width='Auto'/></Grid.ColumnDefinitions>
 <Path HorizontalAlignment='Left' VerticalAlignment='Center' Stroke='#71EAD1' StrokeThickness='2' StrokeLineJoin='Round' Data='M1,3 L9,8 Q20,-5 32,8 Q20,21 9,8 L1,13 Z M24,7 L24,9'/>
 <Viewbox StretchDirection='DownOnly' HorizontalAlignment='Left' Margin='41,0,8,0'><StackPanel Orientation='Horizontal'><TextBlock FontWeight='Bold' FontSize='13'>РЫБАЛКА</TextBlock><TextBlock Name='version' Margin='6,0,0,0' VerticalAlignment='Center' FontSize='11' Foreground='#B3B7D4DC'/></StackPanel></Viewbox>
 <TextBlock Name='clock' Grid.Column='1' HorizontalAlignment='Right' FontFamily='Consolas' FontSize='17' Foreground='#85EFD6'/></Grid>
@@ -205,9 +212,9 @@ partial class Fish {
 <Grid.RowDefinitions><RowDefinition Height='Auto'/><RowDefinition Height='Auto'/></Grid.RowDefinitions>
 <TextBlock>Записать улов</TextBlock><TextBlock Grid.Column='1' Foreground='#A9C6D4' Name='entryKey'/>
 <TextBlock Grid.Row='1' Margin='0,5,0,0'>Журнал</TextBlock><TextBlock Grid.Row='1' Grid.Column='1' Margin='0,5,0,0' Foreground='#A9C6D4' Name='journalKey'/>
-</Grid>",280,true);
+</Grid>");
   Get<TextBlock>(hud,"version").Text=VersionLabel;
-  toast=Layer("<TextBlock Name='info' TextAlignment='Center' Foreground='#88F1D9' FontWeight='SemiBold' FontSize='18' TextWrapping='Wrap'/>",420,true);
+  toast=Layer("<TextBlock Name='info' TextAlignment='Center' Foreground='#88F1D9' FontWeight='SemiBold' FontSize='18' TextWrapping='Wrap'/>",HudWidth,true);
   Refresh();
  }
 
@@ -243,8 +250,6 @@ partial class Fish {
   Get<TextBlock>(hud,"count").Text="Поймано   "+t.Count;
   Get<TextBlock>(hud,"weight").Text=(t.Sum(c=>(long)c.Grams)/1000m).ToString("0.###")+" кг";
   Get<TextBlock>(hud,"paid").Text="Получено    "+Catch.Money(t.Sum(c=>c.Paid??0));
-  hud.Left=SystemParameters.PrimaryScreenWidth-hud.Width-24;
-  hud.Top=(SystemParameters.PrimaryScreenHeight-hud.ActualHeight)/2;
   if(now>=until)toast.Hide();
  }
  static void Open(Window w){
@@ -637,6 +642,15 @@ partial class Fish {
      File.Delete(path);
      using(driver=new Overlay()){
       hidden=true;
+      double height=0;
+      foreach(bool truck in new[]{false,true}){
+       driver.SetMode(truck);
+       var card=driver.PrepareCard();
+       var content=(Border)card.Content;
+       content.InvalidateMeasure();content.Measure(new System.Windows.Size(card.Width,double.PositiveInfinity));
+       if(card.Width!=hud.Width||content.DesiredSize.Height<=height)throw new Exception("HUD dimensions "+card.Width+" "+hud.Width+" "+height+" "+content.DesiredSize.Height);
+       height=content.DesiredSize.Height;
+      }
       var original=folder;
       folder=Path.Combine(Path.GetTempPath(),Guid.NewGuid().ToString("N"));
       Directory.CreateDirectory(folder);

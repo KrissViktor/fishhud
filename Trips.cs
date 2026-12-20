@@ -224,15 +224,12 @@ partial class Overlay {
  }catch(Exception){note="Ошибка записи отчёта";Invalidate();return;}
  session=t.session;trips.Add(t);latched=true;note="";SaveTrips();Invalidate();Fish.Switch(1);
  }
- void TripSize(){ClientSize=new Size(560,tracking?480:320);Place();}
- void DrawTrips(Graphics g){
- var list=trips.Where(t=>t.session==session).ToList();
- g.DrawLine(Pens.SlateGray,21,181,539,181);
- Cell(g,"РЕЙСЫ",new Rectangle(21,192,245,34),21,Color.LightSkyBlue);
- Cell(g,"$ "+list.Sum(t=>t.pay).ToString("N0"),new Rectangle(270,190,268,38),27,Color.Aquamarine,true);
- Cell(g,"Рейсов "+list.Count+"     ·     "+list.Sum(t=>t.km)+" км    ·    В пути "+Elapsed(list),new Rectangle(21,229,518,35),23,Color.White);
- Cell(g,"Опыт "+list.Sum(t=>t.xp)+"     ·     Очки навыка "+list.Sum(t=>t.skill),new Rectangle(21,265,518,34),22,Color.White);
- Cell(g,note!=""?note:Fish.Shortcut(4)+"   ·   Рейсы",new Rectangle(21,302,518,32),17,Color.LightGray);
+ void DrawTrips(){
+  var list=trips.Where(t=>t.session==session).ToList();
+  Set("pay","$ "+list.Sum(t=>t.pay).ToString("N0"));
+  Set("trips","Рейсов "+list.Count+"   ·   "+list.Sum(t=>t.km)+" км   ·   "+Elapsed(list));
+  Set("xp","Опыт "+list.Sum(t=>t.xp)+"   ·   Очки навыка "+list.Sum(t=>t.skill));
+  Set("details",note!=""?note:"История рейсов    "+Fish.Shortcut(4));
  }
  static string Stamp(Trip t){return new DateTime(t.time,DateTimeKind.Utc).ToLocalTime().ToString("dd.MM.yy HH:mm:ss");}
  internal void History(){

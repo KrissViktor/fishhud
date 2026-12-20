@@ -20,10 +20,21 @@ partial class Overlay {
  using(var part=b.Clone(new Rectangle(x,y,w,h),b.PixelFormat))return Recognize(part,true).Trim().ToLowerInvariant();
  }
  static bool PassData(Bitmap b,out int lv,out int sec){
- lv=sec=-1;
- var m=Regex.Match(ReadPart(b,450,125,176,55),@"(\d{1,2})\s*[мm]\s*(\d{1,2})");
- if(!m.Success||!int.TryParse(ReadPart(b,23,26,65,56),out lv)||lv<1||int.Parse(m.Groups[2].Value)>59)return false;
- sec=60*int.Parse(m.Groups[1].Value)+int.Parse(m.Groups[2].Value);return true;
+ lv=0;sec=-1;
+ foreach(int scale in new[]{2,3,1}){
+  string text=Fish.Read(b,new Rectangle(450,125,176,55),scale);
+  var m=Regex.Match(text,@"^\s*([0-5]?\d)\s*[мm]\s*([0-5]?\d)\s*[сc]?\s*$",RegexOptions.IgnoreCase);
+  if(!m.Success)continue;
+  sec=60*int.Parse(m.Groups[1].Value)+int.Parse(m.Groups[2].Value);
+  break;
+ }
+ if(sec<0)return false;
+ foreach(int scale in new[]{2,3,1}){
+  var level=Fish.Read(b,new Rectangle(13,20,155,64),scale);
+  var number=Regex.Match(level,@"^\s*(\d{1,3})(?!\d)");
+  if(number.Success&&int.TryParse(number.Groups[1].Value,out lv)&&lv>0)break;
+ }
+ return true;
  }
  static Bitmap steak=Template("food.png"),flask=Template("water.png");
  class Stock {

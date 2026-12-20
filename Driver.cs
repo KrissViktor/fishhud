@@ -4,7 +4,7 @@ using System.Linq;
 using System.Windows.Forms;
 using System.Runtime.InteropServices;
 
-partial class Overlay : Form {
+partial class Overlay : IDisposable {
  const int W=3840,H=2160;
  static bool PhoneFrame(Bitmap strip){
  int hits=0;
@@ -19,46 +19,55 @@ partial class Overlay : Form {
  }}
  return hits*4>=strip.Height*.8;
  }
- protected override bool ShowWithoutActivation {get{return true;}}
- protected override CreateParams CreateParams{
- get{var p=base.CreateParams;p.ExStyle|=0x80000|0x20|0x08000000|0x80;return p;}
- }
- static void Cell(Graphics g,string value,Rectangle bounds,int size,Color color,bool right=false){
- var flags=TextFormatFlags.NoPadding|TextFormatFlags.NoPrefix|TextFormatFlags.SingleLine|TextFormatFlags.VerticalCenter|TextFormatFlags.EndEllipsis;
- if(right)flags|=TextFormatFlags.Right;
- for(int px=size;px>=16;px--){
- using(var f=new Font("Segoe UI",px,FontStyle.Bold,GraphicsUnit.Pixel)){
- var m=TextRenderer.MeasureText(g,value,f,new Size(5000,500),TextFormatFlags.NoPadding|TextFormatFlags.SingleLine);
- if(px>16&&(m.Width>bounds.Width-4||m.Height>bounds.Height))continue;
- TextRenderer.DrawText(g,value,f,bounds,color,flags);break;
- }
- }
- }
-}
-
-
-
-
-partial class Overlay {
- internal Overlay(){
-  FormBorderStyle=FormBorderStyle.None;StartPosition=FormStartPosition.Manual;
-  ShowInTaskbar=false;TopMost=true;DoubleBuffered=true;AutoScaleMode=AutoScaleMode.None;
- }
+ System.Windows.Window card;
+ bool Visible{get{return card!=null&&card.IsVisible;}}
  internal void LoadData(){LoadGarage();LoadTrips();road.Start();}
- internal void SetMode(bool truck){tracking=truck;TripSize();}
- void Place(){
-  var r=Screen.PrimaryScreen.Bounds;
-  float k=Math.Min(1f,Math.Max(.60f,r.Height/2160f));
-  ClientSize=new Size((int)(560*k),(int)((tracking?480:320)*k));
-  Location=new Point(r.Right-Width-22,r.Top+(r.Height-Height)/2);
-  Opacity=.874;Invalidate();
- }
- protected override void OnPaint(PaintEventArgs e){
-  using(var b=new Bitmap(560,tracking?480:320))
-  using(var g=Graphics.FromImage(b)){
-   g.Clear(Color.FromArgb(12,31,43));DrawDrive(g);if(tracking)DrawTrips(g);
-   e.Graphics.DrawImage(b,ClientRectangle);
+ internal void SetMode(bool truck){tracking=truck;}
+ internal void Hide(){if(Visible)card.Hide();}
+ public void Dispose(){if(card!=null&&!card.Dispatcher.HasShutdownStarted)card.Close();}
+ System.Windows.Controls.TextBlock Field(string id){return (System.Windows.Controls.TextBlock)card.FindName(id);}
+ void Set(string id,string text){Field(id).Text=text;}
+ internal void Invalidate(){if(Visible)Render();}
+ void Render(){
+  Set("modeName",tracking?"ДАЛЬНОБОЙЩИК":"ЗА РУЛЁМ");
+  Set("version",Fish.VersionLabel);
+  var icon=(System.Windows.Shapes.Path)card.FindName("icon");
+  if(icon.Tag==null||(bool)icon.Tag!=tracking){
+   icon.Tag=tracking;
+   icon.Data=System.Windows.Media.Geometry.Parse(tracking?
+    "M1,3 H19 V17 H9 M3,17 H1 V3 M19,8 H25 L30,14 V17 H28 M22,17 H19 M9,17 A3,3 0 1 1 3,17 A3,3 0 1 1 9,17 M28,17 A3,3 0 1 1 22,17 A3,3 0 1 1 28,17":
+    "M3,20 A14,14 0 1 1 29,20 M16,16 L24,8 M18,16 A2,2 0 1 1 14,16 A2,2 0 1 1 18,16 M16,2 V5 M4,9 L7,11 M28,9 L25,11");
   }
+  ((System.Windows.Controls.StackPanel)card.FindName("tripBlock")).Visibility=tracking?System.Windows.Visibility.Visible:System.Windows.Visibility.Collapsed;
+  DrawDrive();if(tracking)DrawTrips();
+ }
+ internal void Show(){PrepareCard().Show();}
+ internal System.Windows.Window PrepareCard(){
+  if(card==null)card=Fish.Card(@"<StackPanel Orientation='Horizontal'>
+<Path Name='icon' Width='32' Height='23' Stroke='#71EAD1' StrokeThickness='2' StrokeLineJoin='Round'/>
+<TextBlock Name='modeName' Margin='9,0,0,0' VerticalAlignment='Center' FontWeight='Bold' FontSize='13'/>
+<TextBlock Name='version' Margin='6,0,0,0' VerticalAlignment='Center' FontSize='11' Foreground='#B3B7D4DC'/>
+</StackPanel>
+<TextBlock Name='status' TextWrapping='Wrap' Foreground='#85EFD6' FontSize='12' Margin='0,8,0,0'/>
+<TextBlock Margin='0,15,0,1' Foreground='#ACC4D1'>Топливо</TextBlock>
+<Grid><Grid.ColumnDefinitions><ColumnDefinition Width='3*'/><ColumnDefinition Width='2*'/></Grid.ColumnDefinitions>
+<Viewbox StretchDirection='DownOnly' HorizontalAlignment='Left'><TextBlock Name='tank' FontSize='29' Foreground='#87F0D4' FontWeight='SemiBold'/></Viewbox>
+<TextBlock Grid.Column='1' Name='odo' HorizontalAlignment='Right' VerticalAlignment='Center' TextWrapping='Wrap'/></Grid>
+<TextBlock Name='rates' TextWrapping='Wrap' FontWeight='SemiBold' Margin='0,9,0,5'/>
+<TextBlock Name='distance' TextWrapping='Wrap' Foreground='#BAD1DB'/>
+<StackPanel Name='tripBlock'>
+<Border Height='1' Background='#354C5E' Margin='0,13'/>
+<TextBlock Foreground='#ACC4D1'>Доход за рейсы</TextBlock>
+<Viewbox StretchDirection='DownOnly' HorizontalAlignment='Left'><TextBlock Name='pay' FontSize='29' Foreground='#87F0D4' FontWeight='SemiBold'/></Viewbox>
+<TextBlock Name='trips' TextWrapping='Wrap' FontWeight='SemiBold' Margin='0,6,0,4'/>
+<TextBlock Name='xp' TextWrapping='Wrap' Foreground='#BAD1DB'/>
+<TextBlock Name='details' TextWrapping='Wrap' FontSize='12' Margin='0,5,0,0'/></StackPanel>
+<TextBlock Name='stock' TextWrapping='Wrap' FontSize='12' Margin='0,10,0,0'/>
+<TextBlock Name='rewardLabel' FontSize='12'/>
+<Border Height='1' Background='#354C5E' Margin='0,13'/>
+<Grid TextElement.FontSize='12'><TextBlock>Скрыть</TextBlock><TextBlock Name='hideKey' HorizontalAlignment='Right' Foreground='#A9C6D4'/></Grid>");
+  Render();
+  return card;
  }
  static Bitmap RegionOf(Bitmap source,Rectangle area){
   double k=source.Height/(double)H;
@@ -150,8 +159,8 @@ partial class Fish {
   else if(closedAt==DateTime.MinValue)closedAt=now;
   if(!waiting&&driver.session==0&&!requested&&current==null&&(now-lastMeter).TotalSeconds>6&&
    ((now-lastAction).TotalMinutes>=15||(mode==0&&closedAt!=DateTime.MinValue&&(now-closedAt).TotalMinutes>=4&&(now-lastAction).TotalMinutes>=4))){
-   if(idle==null)idle=Layer(@"<TextBlock Name='idleTitle' Foreground='#88EAD6' FontWeight='Bold'/><TextBlock Name='idleInfo' Margin='0,6,0,0' FontSize='12'/>",280,true);
-   idle.Left=System.Windows.SystemParameters.PrimaryScreenWidth-idle.Width-24;idle.Top=System.Windows.SystemParameters.PrimaryScreenHeight/2-50;waiting=true;driver.Hide();hud.Hide();toast.Hide();idle.Show();
+   if(idle==null)idle=Card(@"<TextBlock Name='idleTitle' Foreground='#88EAD6' FontWeight='Bold'/><TextBlock Name='idleInfo' Margin='0,6,0,0' FontSize='12'/>");
+   waiting=true;driver.Hide();hud.Hide();toast.Hide();idle.Show();
   }
   if(waiting){
    Get<System.Windows.Controls.TextBlock>(idle,"idleTitle").Text="Ожидание   "+VersionLabel+"   "+new string('●',1+now.Second%3);

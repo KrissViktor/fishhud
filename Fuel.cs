@@ -43,8 +43,8 @@ partial class Overlay {
  return FuelOCR(b,255,64+offset,59,32,s)+"|"+FuelOCR(b,255,104+offset,59,32,s)+"|"+FuelOCR(b,12,204+offset,205,43,zoom);
  }
  internal static int SelfTest(){using(var o=new Overlay()){
- using(var b=new Bitmap(560,320))using(var g=Graphics.FromImage(b)){
- o.DrawDrive(g);
+ using(var b=new Bitmap(560,320)){
+ using(var g=Graphics.FromImage(b)){g.Clear(Color.Black);g.DrawString("12345",SystemFonts.DefaultFont,Brushes.White,10,10);}
  if(steak==null||flask==null||Recognize(b,true).Length==0)return 61;
  }
  for(int i=0;i<8;i++)o.RecordDrive(new Vehicle{litres=i<3?106:i<6?105:130,capacity=130,odo=100+i*.1},i*2000);
@@ -189,7 +189,7 @@ partial class Overlay {
    return delegate{
     Fish.ObserveMeter(v!=null);if(Visible)RecordDrive(v,now);
     if(bag!=null){ObserveFood(bag.food);supplies=bag;inventoryTime=DateTime.Now.ToString("HH:mm");}
-    if(pass){rewardEnd=DateTime.UtcNow.AddSeconds(seconds);reward="Ур. "+level;}
+    if(pass){rewardEnd=DateTime.UtcNow.AddSeconds(seconds);reward=level>0?"Ур. "+level:"Награда";}
     if(Visible){SaveGarage();Invalidate();}
    };
   }
@@ -222,44 +222,19 @@ partial class Overlay {
   return reward+" · F2   "+(left/60).ToString("00")+":"+(left%60).ToString("00");
  }}
  internal string Footer{get{return FoodText+"\n"+RewardText;}}
- void DrawDrive(Graphics g){
- Color blue=Color.LightSkyBlue,mint=Color.Aquamarine;
- using(var pen=new Pen(mint,2)){
-  if(tracking){
-   g.DrawRectangle(pen,21,17,19,15);
-   g.DrawLines(pen,new[]{new Point(40,21),new Point(47,21),new Point(52,27),new Point(52,32),new Point(40,32)});
-   g.DrawEllipse(pen,25,32,6,6);g.DrawEllipse(pen,43,32,6,6);
-  }else{
-   g.DrawArc(pen,21,14,30,30,150,240);
-   g.DrawLine(pen,36,29,44,21);g.DrawEllipse(pen,34,27,4,4);
-  }
- }
- int split=tracking?251:183;
- Cell(g,tracking?"ДАЛЬНОБОЙЩИК":"ЗА РУЛЁМ",new Rectangle(61,8,split-64,38),21,mint);
- Cell(g,Fish.VersionLabel,new Rectangle(split,8,80,38),18,Color.LightGray);
- Cell(g,driveStatus,new Rectangle(split+82,8,455-split,38),21,Color.White,true);
- var c=car??(driveStatus=="Подтверждаю замер"?pending:null);
- Cell(g,c==null?"Ожидаю данные":string.Format("{0} / {1} л     ·     {2:F2} км",c.litres,c.capacity,c.odo),new Rectangle(21,49,520,46),30,Color.White);
- string km=c==null||c.used==0||c.km<.01?"—":(c.used/c.km).ToString("F3");
- string min=c==null||c.used==0||c.seconds<=0?"—":(60*c.used/c.seconds).ToString("F3");
- Cell(g,km+" л/км      ·      "+min+" л/мин",new Rectangle(21,98,520,40),25,mint);
- Cell(g,c==null?"Таблица машин · ПКМ в трее":string.Format("Учтено {0:F2} км  ·  {1:F1} мин  ·  {2} л",c.km,c.seconds/60,c.used),new Rectangle(21,140,520,34),19,blue);
- int offset=tracking?160:0;
- g.DrawLine(Pens.SlateGray,21,181+offset,539,181+offset);
- var s=supplies;
- Cell(g,FoodText+(s==null?"":"  ·  "+s.count+" порц. / "+s.drinks+" нап."),new Rectangle(21,189+offset,520,41),22,Food>=0&&Food<7?Color.Salmon:Color.White);
- Cell(g,RewardText,new Rectangle(21,233+offset,520,38),22,blue);
- Cell(g,Fish.Shortcut(2)+"   ·   Скрыть"+(s==null?"":"     Запасы на "+inventoryTime),new Rectangle(21,276+offset,520,32),17,Color.LightGray);
+ void DrawDrive(){
+  var c=car??(driveStatus=="Подтверждаю замер"?pending:null);
+  Set("status",driveStatus);
+  Set("tank",c==null?"Ожидаю данные":string.Format("{0} / {1} л",c.litres,c.capacity));
+  Set("odo",c==null?"":c.odo.ToString("N2")+" км");
+  string km=c==null||c.used==0||c.km<.01?"—":(c.used/c.km).ToString("F3");
+  string min=c==null||c.used==0||c.seconds<=0?"—":(60*c.used/c.seconds).ToString("F3");
+  Set("rates",km+" л/км    ·    "+min+" л/мин");
+  Set("distance",c==null?"Таблица машин · "+Fish.Shortcut(5):string.Format("Учтено {0:F2} км · {1:F1} мин · {2} л",c.km,c.seconds/60,c.used));
+  var s=supplies;
+  Set("stock",FoodText+(s==null?"":"\nЗапасы на "+inventoryTime+" · "+s.count+" порц. / "+s.drinks+(s.unknown?"+?":"")+" нап."));
+  Field("stock").Foreground=Food>=0&&Food<7?System.Windows.Media.Brushes.Salmon:System.Windows.Media.Brushes.White;
+  Set("rewardLabel",RewardText);
+  Set("hideKey",Fish.Shortcut(2));
  }
 }
-
-
-
-
-
-
-
-
-
-
-
