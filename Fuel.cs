@@ -63,6 +63,8 @@ partial class Overlay {
  for(int i=0;i<2;i++)o.RecordDrive(new Vehicle{litres=30,capacity=95,odo=10250},90000+i*2000);
  if(o.car!=one||one.km!=10||one.used!=3)return 59;
  var sum=Combine(new List<Vehicle>{one,new Vehicle{capacity=95,km=3,used=1}});
+ for(int i=0;i<4;i++)o.RecordDrive(new Vehicle{litres=78-i/2,capacity=93,odo=2451+i/2,wholeKm=true},100000+i*1600);
+ if(o.car.km!=1||o.car.used!=1)return 63;
  if(sum.km!=13||sum.used!=4||sum.odo!=10250)return 60;
  }return 0;}
  static string Plate(Bitmap b){
@@ -99,7 +101,7 @@ partial class Overlay {
  public int capacity,litres,used;
  public double odo,km,seconds;
  public string plate="",name="";
- public bool pinned;
+ public bool pinned,wholeKm;
  public long seen;
  public string Row(){return string.Format(CultureInfo.InvariantCulture,"{0}|{1}|{2}|{3}|{4}|{5}|{6}",capacity,litres,odo,used,km,seconds,plate)+"|"+name+"|"+seen+"|"+(pinned?"1":"0");}
  }
@@ -116,6 +118,51 @@ partial class Overlay {
  var p=line.Split('|');if(p.Length!=7&&p.Length!=10)continue;
  try{var ci=CultureInfo.InvariantCulture;cars.Add(new Vehicle{capacity=int.Parse(p[0]),litres=int.Parse(p[1]),odo=double.Parse(p[2],ci),used=int.Parse(p[3]),km=double.Parse(p[4],ci),seconds=double.Parse(p[5],ci),plate=p[6],name=p.Length>7?p[7]:"",seen=p.Length>7?long.Parse(p[8]):0,pinned=p.Length>7&&p[9]=="1"});}catch(FormatException){}
  }
+ }
+static string ReadMaskedStrip(Bitmap b,int x,int y,int w,int h,int threshold,int scale,int repeat){
+using(var z=new Bitmap((w+10)*scale*repeat+40,h*scale+40))using(var g=Graphics.FromImage(z))using(var m=new Bitmap(w,h)){
+g.Clear(Color.Black);
+for(int i=0;i<w;i++)for(int j=0;j<h;j++)m.SetPixel(i,j,b.GetPixel(x+i,y+j).G>=threshold?Color.White:Color.Black);
+for(int k=0;k<repeat;k++)g.DrawImage(m,20+k*(w+10)*scale,20,w*scale,h*scale);
+return Regex.Replace(Recognize(z),@"\s","");}}
+ // The compact dial has a short line between fuel and capacity, and five boxed digits.
+ static string ClassicNumber(Bitmap b,int x,int y,int threshold){
+  foreach(int scale in new[]{2,3,4}){
+   string s=ReadMaskedStrip(b,x-33,y-13,66,26,threshold,scale,3);
+   var m=Regex.Match(s,@"^(\d{1,4})\1\1$");
+   if(m.Success)return m.Groups[1].Value;
+  }
+  return "";
+ }
+ static Vehicle ClassicMeter(Bitmap b){
+  int cx=0,cy=0;
+  for(int y=H-433;y<=H-385&&cx==0;y++){
+   int start=0;
+   for(int x=W-151;x<W-47;x++){
+    var c=b.GetPixel(x,y);
+    if(c.G>95&&Math.Abs(c.R-c.G)<46&&Math.Abs(c.B-c.G)<46){
+     if(start==0)start=x;
+    }else{
+     if(start!=0&&x-start>=26&&x-start<=42){
+      int mid=(start+x)/2;
+      if(b.GetPixel(mid,y-5).G<90&&b.GetPixel(mid,y+5).G<90){cx=mid;cy=y;break;}
+     }
+     start=0;
+    }
+   }
+  }
+  if(cx==0)return null;
+  string fuel=ClassicNumber(b,cx,cy-18,160);
+  if(fuel=="")return null;
+  string tank=ClassicNumber(b,cx,cy+17,80);
+  if(tank=="")return null;
+  int capacity=int.Parse(tank),litres=int.Parse(fuel);
+  if(capacity<5||litres>capacity)return null;
+  foreach(int threshold in new[]{120,110,130}){
+   string s=ReadMaskedStrip(b,cx-446,cy+157,244,28,threshold,2,1).ToUpperInvariant().Replace('О','0').Replace('O','0');
+   if(Regex.IsMatch(s,@"^\d{5}$"))return new Vehicle{capacity=capacity,litres=litres,odo=int.Parse(s),wholeKm=true};
+  }
+  return null;
  }
  static Vehicle Meter(Bitmap b){
  string fuel="",tank="",distance="";
@@ -141,10 +188,10 @@ partial class Overlay {
  void RecordDrive(Vehicle v,long now){
  if(v==null){if(now-pendingAt>6000)pending=null;driveStatus=car!=null&&now-lastDrive<=6000?"Последний замер":"Ищу показания приборов";return;}
  var prev=now-pendingAt>7000?null:pending;pendingAt=now;pending=new Vehicle{capacity=v.capacity,litres=v.litres,odo=v.odo,plate=v.plate};
- if(!Near(prev,v,.65)||prev.litres!=v.litres){driveStatus="Подтверждаю замер";return;}
+ if(!Near(prev,v,v.wholeKm?0:.65)||prev.litres!=v.litres){driveStatus="Подтверждаю замер";return;}
  if(!PlateMatch(prev.plate,v.plate))v.plate="";
  double dt=(now-lastDrive)/1000.0;
- bool continuous=dt>0&&dt<=7&&Near(car,v,dt*.22+.05);
+ bool continuous=dt>0&&dt<=7&&Near(car,v,v.wholeKm?Math.Ceiling(dt*.22):dt*.22+.05);
  var match=cars.FirstOrDefault(c=>c.capacity==v.capacity&&PlateMatch(c.plate,v.plate));
  var pin=cars.FirstOrDefault(c=>c.pinned&&c.capacity==v.capacity);
  if(pin!=null&&pin!=car||pin==null&&match!=null&&match!=car)continuous=false;
@@ -242,7 +289,7 @@ partial class Overlay {
   using(var a=b.Clone(new Rectangle(3400,1800,340,270),b.PixelFormat))
   using(var panel=b.Clone(new Rectangle(810,650,640,200),b.PixelFormat)){
    bool dial=DialVisible(b,a);
-   var v=Meter(a);
+   var v=dial?Meter(a):ClassicMeter(b)??Meter(a);
    if(v!=null)v.plate=Plate(b);
    var bag=Inspect(b);
    int level,seconds;

@@ -87,8 +87,7 @@ partial class Overlay : IDisposable {
   using(var g=Graphics.FromImage(result))g.DrawImage(source,new Rectangle(Point.Empty,area.Size),rect,GraphicsUnit.Pixel);
   return result;
  }
- internal Action Check(Bitmap frame,bool driving){
-  bool dark=false;
+ internal Action CheckDelivery(Bitmap frame,out bool dark){
   using(var edge=RegionOf(frame,new Rectangle(1455,710,6,320))){
    int hits=0;
    for(int y=0;y<320;y+=8){var c=edge.GetPixel(2,y);if(Math.Abs(c.G-17)<7&&Math.Abs(c.R-17)<7&&Math.Abs(c.B-17)<7)hits++;}
@@ -101,11 +100,15 @@ partial class Overlay : IDisposable {
     using(var crop=panel.Clone(new Rectangle(0,60,960,825),panel.PixelFormat))data=Receipt(crop);
     if(data!=""){
      int duration=Duration(panel);
-     return delegate{using(panel){absent=0;SaveReceipt(panel,data,duration);}};
+     var gauges=Measure(frame);
+     return delegate{using(panel){absent=0;SaveReceipt(panel,data,duration);}if(gauges!=null)gauges();};
     }
    }catch{panel.Dispose();throw;}
    panel.Dispose();
   }
+  return null;
+ }
+ internal Action CheckRoad(Bitmap frame,bool dark){
   var measure=Measure(frame);
   return delegate{
    if(dark)absent=0;else if(++absent>=3&&latched){latched=false;SaveTrips();}
@@ -115,7 +118,8 @@ partial class Overlay : IDisposable {
  internal static int TestReports(string path){
   int checks=0;
   int successes=0;
-  foreach(var file in System.IO.Directory.GetFiles(path,"*.png")){
+  var files=System.IO.Directory.GetFiles(path,"*.png");
+  foreach(var file in files){
    var expected=string.Join("|",System.IO.Path.GetFileNameWithoutExtension(file).Split('_').Skip(2).Take(4));
    using(var src=new Bitmap(file))
    foreach(int h in new[]{1080,1440,2160})
@@ -135,7 +139,7 @@ partial class Overlay : IDisposable {
    }
   }
   System.IO.File.AppendAllText("reports.log","edge "+checks+" OK "+successes+Environment.NewLine);
-  if(checks!=30||successes!=30)return 62;
+  if(files.Length==0||checks!=files.Length*3||successes!=checks)return 62;
   return SelfTest();
  }
 }
@@ -237,9 +241,10 @@ partial class Fish {
    using(var frame=new Bitmap(1920,1080))
    using(var g=Graphics.FromImage(frame)){
     g.DrawImage(panel,720,245,480,590);
-    driver.Check(frame,false)();
+    bool dark;
+    (driver.CheckDelivery(frame,out dark)??driver.CheckRoad(frame,dark))();
     if(mode!=1||driver.session==0||!c.EndsSession)return 81;
-    driver.Check(frame,false)();
+    (driver.CheckDelivery(frame,out dark)??driver.CheckRoad(frame,dark))();
     if(driver.Reports().Count()!=1)return 82;
     Switch(0);Add(new Catch{At=DateTime.UtcNow,Shot=System.IO.Path.Combine(folder,Guid.NewGuid()+".jpg")});
     if(mode!=0||driver.session!=0||trips.Count!=2)return 83;

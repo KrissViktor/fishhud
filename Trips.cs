@@ -97,7 +97,10 @@ partial class Overlay {
  int total=TextRow(b,55,110,650,810);
  if(title<0||kmTop<0||total<0||total+22>b.Height)return "";
  var labels=ReadPart(b,40,Math.Max(0,title-30),400,60);
- if(!labels.Contains("доставлен"))return "";
+ if(!labels.Contains("доставлен")){
+  var titleArea=new Rectangle(40,Math.Max(0,title-30),400,60);
+  if(!new[]{2,3}.Any(z=>Fish.Read(b,titleArea,z).ToLowerInvariant().Contains("доставлен")))return "";
+ }
  var groups=new List<Rectangle>();
  int last=-100;
  for(int x=160;x<955;x++){
@@ -143,14 +146,22 @@ partial class Overlay {
  return string.Join("|",km,skill,xp,pay);
  }
 
+ static IEnumerable<string> DurationCandidates(Bitmap panel,int y){
+ yield return ReadPart(panel,660,y+29,255,40);
+ foreach(int threshold in new[]{140,110,170})yield return ReadMaskedStrip(panel,660,y+28,255,48,threshold,2,1);
+ yield return Fish.Read(panel,new Rectangle(770,y+23,145,60),2);
+ }
  static int Duration(Bitmap panel){
  int y=TextRow(panel,866,36,200,326);
  if(y<0)return -1;
- string text=Regex.Replace(ReadPart(panel,660,y+29,255,40),@"\s","");
+ foreach(string raw in DurationCandidates(panel,y)){
+ string text=Regex.Replace(raw.ToLowerInvariant(),@"\s","");
  var m=Regex.Match(text,@"^(?:(\d{1,2})[чh])?(?:(\d{1,3})[мm])?(?:(\d{1,2})[сc])?$");
- if(!m.Success||text=="")return -1;
+ if(!m.Success||text=="")continue;
  int seconds=int.Parse("0"+m.Groups[3].Value);
  return seconds>=60?-1:3600*int.Parse("0"+m.Groups[1].Value)+60*int.Parse("0"+m.Groups[2].Value)+seconds;
+ }
+ return -1;
  }
  static string Elapsed(IEnumerable<Trip> items){
  long sum=0;bool missing=false;

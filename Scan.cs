@@ -316,7 +316,6 @@ partial class Fish {
    var previous=current;
    Action roadUpdate=null;
    bool? detectedPhone=null;
-   bool driving=mode!=0;
    System.Collections.Generic.Dictionary<string,decimal> found=null;
    if(requested)cacheKey=null;
    if(requested)Get<System.Windows.Controls.TextBlock>(hud,"auto").Text="Откройте лавку продажи";
@@ -328,11 +327,16 @@ partial class Fish {
      if(detectedPhone.Value)return previous;
      if(checkNumber)number=ReadNumber(b);
      found=Market(b,false);
+     bool dark=false;
+     if(found==null){
+      roadUpdate=driver.CheckDelivery(b,out dark);
+      if(roadUpdate!=null)return previous;
+     }
      r=Locate(b);
-     if(r.IsEmpty){if(found==null)roadUpdate=driver.Check(b,driving);return previous;}
-     if(previous!=null)return previous;
+     if(r.IsEmpty){if(found==null)roadUpdate=driver.CheckRoad(b,dark);return previous;}
+     if(previous!=null){if(dark&&found==null)roadUpdate=driver.CheckRoad(b,true);return previous;}
      var item=ParseCard(b,r);
-     if(item==null&&found==null)roadUpdate=driver.Check(b,driving);
+     if(item==null&&found==null)roadUpdate=driver.CheckRoad(b,dark);
      if(item!=null){
       item.At=at;item.Shot=Path.Combine(folder,Guid.NewGuid()+".jpg");
       SaveShot(b,r,item.Shot);
