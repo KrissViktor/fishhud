@@ -117,8 +117,15 @@ function drawPriceChart(p){
   shape('line',{x1:left,x2:right,y1:y(v),y2:y(v),stroke:'#484848','stroke-dasharray':'4 5'})
   shape('text',{x:left-8,y:y(v)+4,'text-anchor':'end'},money(v))
  }
- const path=points.map((t,i)=>i?'H'+x(t.changed)+'V'+y(t.cents):'M'+x(t.changed)+' '+y(t.cents)).join(' ')+' H'+right
- shape('path',{d:path,stroke:'#ff5387','stroke-width':2.5,fill:'none'})
+ // Horizontal tangents keep each segment within its observed price range.
+ let path='M'+x(points[0].changed)+' '+y(points[0].cents)
+ for(let i=1;i<points.length;i++){
+  const a=points[i-1],b=points[i]
+  const end=x(b.changed),start=x(a.changed),handle=(end-start)*0.4
+  path+=' C'+(start+handle)+' '+y(a.cents)+' '+(end-handle)+' '+y(b.cents)+' '+end+' '+y(b.cents)
+ }
+ path+=' H'+right
+ shape('path',{d:path,stroke:'#ff5387','stroke-width':2.5,'stroke-linecap':'round','stroke-linejoin':'round',fill:'none'})
  for(const t of points)shape('circle',{cx:x(t.changed),cy:y(t.cents),r:3.5,fill:'#ff92b2'})
  const marker=shape('circle',{r:5,stroke:'#ec195c','stroke-width':3,fill:'white'})
  const buttons=new Map()
@@ -130,7 +137,12 @@ function drawPriceChart(p){
  }
  function nearest(e){
   const rect=svg.getBoundingClientRect(),at=(e.clientX-rect.left)*width/rect.width
-  select(points.reduce((best,t)=>Math.abs(x(t.changed)-at)<Math.abs(x(best.changed)-at)?t:best))
+  const level=(e.clientY-rect.top)*224/rect.height
+  const dx=t=>Math.abs(x(t.changed)-at)
+  const closest=points.reduce((best,t)=>dx(t)<dx(best)?t:best)
+  // Updates seconds apart can occupy the same pixel on a 24-hour axis.
+  const distance=t=>Math.hypot(dx(t),y(t.cents)-level)
+  select(points.reduce((best,t)=>dx(t)<=dx(closest)+4&&distance(t)<distance(best)?t:best,closest))
  }
  svg.onpointermove=e=>{if(e.pointerType==='mouse')nearest(e)}
  svg.onclick=nearest
