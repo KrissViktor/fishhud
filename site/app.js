@@ -9,6 +9,79 @@ function display(id){
  const o=data.owners.find(x=>x.id===id)
  return (o?.nick||"Игрок №"+id)+(o?.staticId?" · #"+o.staticId:"")
 }
+el('jumpChanges').onclick=e=>{e.preventDefault();el('daily').scrollIntoView()}
+let movement='all'
+function groupChanges(events){
+ const groups=new Map()
+ for(const p of events){
+  if(!groups.has(p.name))groups.set(p.name,[])
+  groups.get(p.name).push(p)
+ }
+ return [...groups].map(([name,rows])=>{
+  rows.sort((a,b)=>b.changed-a.changed)
+  const first=rows.at(-1),last=rows[0],start=first.previous??first.cents
+  const diff=last.cents-start
+  const kind=diff>0?'up':diff<0?'down':first.previous==null&&rows.length===1?'new':'flat'
+  return {name,rows,start,last,diff,kind}
+ }).sort((a,b)=>Math.abs(b.diff)-Math.abs(a.diff)||b.last.changed-a.last.changed||a.name.localeCompare(b.name,'ru'))
+}
+function renderChanges(){
+ const root=el('changes'),groups=groupChanges(data.changes)
+ const filters=el('movement')
+ const labels={all:'Все',up:'Подорожали',down:'Подешевели',flat:'Вернулись к прежней цене',new:'Новые'}
+ const counts={all:groups.length}
+ for(const g of groups)counts[g.kind]=(counts[g.kind]||0)+1
+ if(!counts[movement])movement='all'
+ const key=JSON.stringify([movement,data.changes])
+ if(root._key===key&&root.childElementCount)return
+ root._key=key
+ const opened=new Set([...root.querySelectorAll('details[open]')].map(n=>n.dataset.fish))
+ const focus=filters.contains(document.activeElement)
+ filters.replaceChildren()
+ root.replaceChildren()
+ el('jumpChanges').hidden=!groups.length
+ if(!groups.length){add(root,'span','За последние 24 часа цены не менялись.');return}
+ for(const [id,title] of Object.entries(labels)){
+  if(!counts[id])continue
+  const btn=add(filters,'button',title+' · '+counts[id],id===movement?'active':'')
+  btn.setAttribute('aria-pressed',String(id===movement))
+  btn.onclick=()=>{movement=id;renderChanges()}
+  if(focus&&id===movement)btn.focus({preventScroll:true})
+ }
+ const stamp=t=>new Date(t).toLocaleString('ru-RU',{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'})
+ for(const {name,rows,start,last,diff,kind} of groups){
+  if(movement!=='all'&&kind!==movement)continue
+  const card=add(root,'details','',kind)
+  card.dataset.fish=name;card.open=opened.has(name)
+  const summary=add(card,'summary')
+  const heading=add(summary,'div','','fishName')
+  add(heading,'strong',name)
+  add(heading,'small','Обновлений: '+rows.length+' · '+stamp(last.changed))
+  const prices=add(summary,'div','','pricePair')
+  if(kind!=='new')add(prices,'span',money(start)+' → ')
+  add(prices,'strong',money(last.cents))
+  const values=rows.map(r=>r.cents).reverse()
+  if(rows.at(-1).previous!=null)values.unshift(start)
+  const chart=add(summary,'div','','trend')
+  if(values.length>1){
+   const ns='http://www.w3.org/2000/svg',svg=document.createElementNS(ns,'svg'),line=document.createElementNS(ns,'polyline')
+   const low=Math.min(...values),high=Math.max(...values)
+   svg.setAttribute('viewBox','0 0 110 32');svg.setAttribute('aria-hidden','true')
+   line.setAttribute('points',values.map((v,i)=>(3+104*i/(values.length-1))+','+(high===low?16:28-24*(v-low)/(high-low))).join(' '))
+   svg.append(line);chart.append(svg)
+   chart.title='Минимум '+money(low)+' · максимум '+money(high)
+  }
+  add(summary,'span',diff?(diff>0?'↑ +':'↓ −')+money(Math.abs(diff)):kind==='new'?'Новая':'Без изменений','delta')
+  add(summary,'span','','chevron').setAttribute('aria-hidden','true')
+  const log=add(card,'div','','ticks')
+  for(const p of rows){
+   const tick=add(log,'div')
+   add(tick,'time',stamp(p.changed)).dateTime=new Date(p.changed).toISOString()
+   add(tick,'span',p.previous==null?'Первая цена':money(p.previous)+' →')
+   add(tick,'strong',money(p.cents))
+  }
+ }
+}
 function render(){
  el('accessTab').hidden=!data.canIssue
  renderRequests(data.canIssue?data.requests:[])
@@ -32,17 +105,16 @@ function render(){
   }
   if(!rank)add(box,'span','Пока нет записей')
  }
- for(const key of ['market','changes']){
-  const box=el(key)
+ renderChanges()
+ {
+  const box=el('market')
   box.replaceChildren()
-  for(const p of (key==='market'?data.prices:data.changes)){
+  for(const p of data.prices){
    const row=add(box,'div','','line')
    add(row,'strong',p.name)
-   if(key==='market'){
-    if(data.icons.includes(p.name)){
+   if(data.icons.includes(p.name)){
      const img=add(row,'img');img.alt=p.name;img.loading='lazy';img.src='/icon/'+encodeURIComponent(p.name)
     }else add(row,'small','Ожидаем снимок лавки','empty')
-   }
    if(p.previous)add(row,'span',money(p.previous)+' →')
    add(row,'b',money(p.cents))
    add(row,'small',p.changed?new Date(p.changed).toLocaleString('ru-RU'):'Начальная цена')
@@ -306,7 +378,7 @@ async function poll(){
   if(data){el('status').textContent='Нет связи · повтор через 10 с';return}
   el('logout').hidden=true
   renderRequests([]);el('result').textContent='';data=null;el('player').value='';el('profile').textContent='История по дням';el('modal').close();el('photo').removeAttribute('src')
-  for(const k of ['stats','members','tabs','cars','history','board','online','player','market','changes'])el(k).replaceChildren()
+  for(const k of ['stats','members','tabs','cars','history','board','online','player','market','changes','movement'])el(k).replaceChildren()
   el('content').hidden=true;el('locked').hidden=false;el('status').textContent='Нет доступа'
  }finally{setTimeout(poll,10000)}
 }
