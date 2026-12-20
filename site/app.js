@@ -41,18 +41,85 @@ function render(){
   for(const p of (key==='market'?data.prices:data.changes)){
    const row=add(box,'div','','line')
    add(row,'strong',p.name)
+   if(key==='market'){
+    if(data.icons.includes(p.name)){
+     const img=add(row,'img');img.alt=p.name;img.loading='lazy';img.src='/icon/'+encodeURIComponent(p.name)
+    }else add(row,'small','Ожидаем снимок лавки','empty')
+   }
    if(p.previous)add(row,'span',money(p.previous)+' →')
    add(row,'b',money(p.cents))
    add(row,'small',p.changed?new Date(p.changed).toLocaleString('ru-RU'):'Начальная цена')
   }
   if(!box.children.length)add(box,'span','Изменений не было')
  }
+ const members=el('members');members.replaceChildren()
+ for(const o of owners){
+  const pair=add(members,'div')
+  add(pair,'button',display(o.id)).onclick=()=>{
+   player.value=o.id;el('job').value='fish';el('date').value='';car='';historyRows()
+   el('profile').scrollIntoView()
+  }
+  if(data.canRemove&&o.id!==data.viewer){
+   const b=add(pair,'button','×','remove');b.title='Отозвать ключ и удалить данные'
+   b.onclick=async()=>{
+    if(!confirm('Отозвать доступ и навсегда удалить историю и снимки игрока '+display(o.id)+'?'))return
+    const res=await fetch('/revoke',{method:'POST',headers:{'X-Remove-Owner':o.id}})
+    if(!res.ok)return alert('Не удалось удалить игрока')
+    location.reload()
+   }
+  }
+ }
  historyRows()
 }
+let car=''
+const vehicle=r=>r.label.includes(' | ')?r.label.split(' | ')[0]:'Без машины'
 function historyRows(){
  const root=el('history'),opened=[...root.querySelectorAll('details[open]')].map(e=>e.dataset.day)
  root.replaceChildren()
- const list=data.rows.filter(r=>['job','date','player'].every((k,i)=>!el(k).value||el(k).value===String([r.job,r.day,r.owner][i])))
+ const tabs=el('tabs'),cars=el('cars'),player=el('player').value,job=el('job')
+ tabs.replaceChildren();cars.replaceChildren()
+ el('profile').textContent=player?display(+player):'История по дням'
+ if(player)for(const [id,title] of Object.entries(jobs)){
+  add(tabs,'button',title,id===job.value?'active':'').onclick=()=>{job.value=id;car='';historyRows()}
+ }
+ let list=data.rows.filter(r=>['job','date','player'].every((k,i)=>!el(k).value||el(k).value===String([r.job,r.day,r.owner][i])))
+ if(player&&job.value==='drive'){
+  for(const name of new Set(list.map(vehicle)))add(cars,'button',name,car===name?'active':'').onclick=()=>{car=car===name?'':name;historyRows()}
+  if(car){
+   list=list.filter(r=>vehicle(r)===car)
+   const id=list[0]?.id
+   if(id?.length===25){
+    const token=id.slice(-16)
+    const card=add(cars,'article')
+    add(card,'strong',car)
+    add(card,'small',list.reduce((sum,r)=>sum+r.quantity,0).toFixed(2)+' км · '+Math.round(list.reduce((sum,r)=>sum+r.seconds,0)/60)+' мин')
+    for(const slot of [1,2]){
+     const url='/car/'+player+'/'+token+'/'+slot
+     const exists=data.photos.some(p=>p.owner===+player&&p.car===token&&p.slot===slot)
+     if(exists){const img=add(card,'img');img.src=url;img.alt=car;img.style.width='100%'}
+     if(+player===data.viewer)add(card,'button',exists?'Удалить фото '+slot:'Добавить фото '+slot).onclick=async()=>{
+      try{
+       if(exists){
+        if(!confirm('Удалить фото?'))return
+        if(!(await fetch(url,{method:'DELETE'})).ok)throw Error()
+        data.photos=data.photos.filter(p=>p.owner!==+player||p.car!==token||p.slot!==slot)
+       }else{
+        const input=document.createElement('input');input.type='file';input.accept='image/jpeg,image/png'
+        const file=await new Promise(resolve=>{input.onchange=()=>resolve(input.files[0]);input.oncancel=()=>resolve(null);input.click()})
+        if(!file||!confirm('Показать этот снимок другим участникам сайта?'))return
+        const src=await createImageBitmap(file),canvas=document.createElement('canvas'),k=Math.min(1,1280/src.width,960/src.height)
+        canvas.width=src.width*k;canvas.height=src.height*k;canvas.getContext('2d').drawImage(src,0,0,canvas.width,canvas.height);src.close()
+        const body=await new Promise(done=>canvas.toBlob(done,'image/jpeg',.84))
+        if(!(await fetch(url,{method:'POST',body})).ok)throw Error()
+        data.photos.push({owner:+player,car:token,slot})
+       }
+       historyRows()
+      }catch{alert('Не удалось изменить фото')}
+     }
+    }
+   }
+  }
+ }
  if(!list.length)add(root,'span','Записей нет')
  for(const [day,group] of Object.entries(Object.groupBy(list,r=>r.day))){
   const d=add(root,'details');d.dataset.day=day;d.open=opened.includes(day)
@@ -75,8 +142,8 @@ function historyRows(){
   }
  }
 }
-for(const k of ['job','date','player'])el(k).onchange=historyRows
-el('reset').onclick=()=>{for(const k of ['job','date','player'])el(k).value='';historyRows()}
+for(const k of ['job','date','player'])el(k).onchange=()=>{car='';historyRows()}
+el('reset').onclick=()=>{car='';for(const k of ['job','date','player'])el(k).value='';historyRows()}
 async function poll(){
  try{
   if(location.hash){
@@ -86,8 +153,8 @@ async function poll(){
   data=await (await fetch('/data')).json();render()
   el('content').hidden=false;el('locked').hidden=true;el('status').textContent='●  Подключено'
  }catch{
-  data=null;el('modal').close();el('photo').removeAttribute('src')
-  for(const k of ['history','board','online','player','market','changes'])el(k).replaceChildren()
+  data=null;el('profile').textContent='История по дням';el('modal').close();el('photo').removeAttribute('src')
+  for(const k of ['members','tabs','cars','history','board','online','player','market','changes'])el(k).replaceChildren()
   el('content').hidden=true;el('locked').hidden=false;el('status').textContent='Нет доступа'
  }finally{setTimeout(poll,10000)}
 }

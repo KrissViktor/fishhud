@@ -3,6 +3,7 @@ import {mkdtempSync,readFileSync,rmSync} from 'node:fs'
 import {tmpdir} from 'node:os'
 import {join} from 'node:path'
 import {once} from 'node:events'
+import {DatabaseSync} from 'node:sqlite'
 import assert from 'node:assert/strict'
 import {fileURLToPath} from 'node:url'
 const dir=mkdtempSync(join(tmpdir(),'fishhud-'))
@@ -56,6 +57,28 @@ try{
  assert.equal(fresh.changes.length,1)
  assert.equal(fresh.changes[0].cents,81)
  assert.equal((await post('/sync',info,key2)).status,409)
+ const car='1234567812345678'
+ await post('/sync',{...info,data:[{...row,job:'drive',id:'d20261219'+car}]})
+ const url='/car/1/'+car+'/1'
+ const options={headers:{...headers,Origin:base},method:'POST',body:Buffer.from('/9j/2Q==','base64')}
+ assert.equal((await fetch(base+url,options)).status,200)
+ assert.equal((await fetch(base+url.replace('/1/','/2/'),options)).status,403)
+ assert.equal((await get(url)).status,200)
+ assert.equal((await fetch(base+url,{...options,method:'DELETE'})).status,200)
+ assert.equal((await get(url)).status,404)
+ const revoke=id=>fetch(base+'/revoke',{method:'POST',headers:{...headers,Origin:base,'X-Remove-Owner':String(id)}})
+ assert.equal((await revoke(2)).status,403)
+ const db=new DatabaseSync(env.HUD_DB)
+ db.exec('INSERT INTO admins VALUES(1)')
+ db.close()
+ assert.equal((await revoke(1)).status,400)
+ assert.equal((await post('/icon',{name:'Альбула',bytes:'/9j/2Q=='},key2)).status,200)
+ const icon='/icon/'+encodeURIComponent('Альбула')
+ assert.equal((await get(icon)).status,200)
+ assert.equal((await fetch(base+icon)).status,401)
+ assert.equal((await revoke(2)).status,200)
+ assert.equal((await get(icon)).status,404)
+ assert.equal((await post('/prices',{changes:[]},key2)).status,410)
  await post('/offline',{})
  assert.equal((await get('/data')).status,401)
  assert.equal((await get('/photo/1/f1234567800004000abcd0123456789ab')).status,401)

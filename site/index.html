@@ -6,14 +6,20 @@
 #history details details[open]{border-left-color:#7fe6cb}
 #history summary::marker{color:#7fe6cb}
 #history time{font-variant-numeric:tabular-nums;color:#a7bec7}
+#market{display:grid;grid-template-columns:repeat(auto-fit,minmax(195px,1fr));gap:12px}
+#market .line{display:grid;background:#161616;padding:14px;border-radius:12px;gap:6px}
+#market img,#market .empty{width:100%;height:118px;object-fit:contain;display:grid;place-items:center;margin:0}
+#market b{font-size:23px}
+#members,#cars,#tabs{display:flex;flex-wrap:wrap;gap:8px;margin:12px 0}
+#members .remove{color:#ffbaba;margin-left:4px}
 </style>
 <main><header><b>◈ &nbsp; FishHUD</b><span id="status">Проверка доступа…</span></header>
-<section id="locked"><h1>Вход через оверлей</h1><p>Запустите FishHUD и выберите в трее «Сайт → Открыть сайт».</p></section>
+<section id="locked"><h1>Вход через оверлей</h1><p>Запустите FishHUD и выберите в трее «Открыть сайт».</p></section>
 <section id="content" hidden><h1>Сейчас на смене</h1><div id="online" class="line"></div>
 <h2>Рейтинг по выручке</h2><div id="board"></div>
 <h2>Рыбный рынок</h2><details><summary>Цены за грамм и изменения за 24 часа</summary><div id="market"></div><h3>Изменения за сутки</h3><div id="changes"></div></details>
-<h2>История по дням</h2><nav><select aria-label="Игрок" id="player"></select><select id="job" aria-label="Работа"><option value="">Все работы</option><option value="fish">Рыбалка</option><option value="truck">Дальнобойщик</option><option value="drive">За рулем</option></select><input id="date" type="date" aria-label="Дата"><button id="reset">Сбросить</button></nav>
-<div id="history"></div></section>
+<h2 id="profile">История по дням</h2><div id="tabs"></div><div id="cars"></div><nav><select aria-label="Игрок" id="player"></select><select id="job" aria-label="Работа"><option value="">Все работы</option><option value="fish">Рыбалка</option><option value="truck">Дальнобойщик</option><option value="drive">За рулем</option></select><input id="date" type="date" aria-label="Дата"><button id="reset">Сбросить</button></nav>
+<div id="history"></div><h2>Игроки</h2><div id="members"></div></section>
 <dialog id="modal"><form method="dialog"><button>Закрыть</button></form><img alt="Снимок работы" id="photo"></dialog></main>
 <script src="/app.js"></script></html>
 

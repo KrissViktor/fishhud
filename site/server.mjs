@@ -60,6 +60,9 @@ function exchange(owner,changes){
  }
  return {prices:sql('SELECT * FROM prices ORDER BY name').all(),staticId:sql('SELECT staticId FROM owners WHERE id=?').get(owner).staticId||''}
 }
+db.exec('CREATE TABLE IF NOT EXISTS admins(owner INTEGER PRIMARY KEY REFERENCES owners ON DELETE CASCADE); CREATE TABLE IF NOT EXISTS icons(name TEXT PRIMARY KEY, jpeg BLOB,owner INTEGER REFERENCES owners ON DELETE CASCADE)')
+db.exec('CREATE TABLE IF NOT EXISTS revoked(hash TEXT PRIMARY KEY); CREATE TABLE IF NOT EXISTS carphotos(owner INTEGER REFERENCES owners ON DELETE CASCADE,car TEXT, slot INTEGER, jpeg BLOB,PRIMARY KEY(owner,car,slot))')
+const admin=id=>!!sql('SELECT owner FROM admins WHERE owner=?').get(id)
 const pages=new Map(), tickets=new Map()
 const clear=id=>{for(const map of [pages,tickets])for(const [k,v] of map)if(v.id===id)map.delete(k)}
 const live=id=>!!sql('SELECT id FROM owners WHERE id=? AND seen>?').get(id,Date.now()-35000)
@@ -74,12 +77,50 @@ const server=createServer(async(req,res)=>{
  }
  try{
  const path=req.url
+ const browser=pages.get((req.headers.cookie||'').match(/(?:^|; )hud=([a-f0-9]+)/)?.[1])
+ if(req.method==='POST'&&path==='/revoke'){
+  if(req.headers.origin!==origin||!browser||browser.end<Date.now()||!live(browser.id)||!admin(browser.id))return send(403)
+  const target=Number(req.headers['x-remove-owner'])
+  if(!Number.isSafeInteger(target)||target<1||admin(target))return send(400)
+  sql('INSERT OR IGNORE INTO revoked SELECT hash FROM owners WHERE id=?').run(target)
+  clear(target)
+  sql('DELETE FROM owners WHERE id=?').run(target)
+  return send(200,{})
+ }
+ const carPhoto=path.match(/^\/car\/(\d+)\/([0-9a-f]{16})\/([12])$/)
+ if(carPhoto){
+  if(!browser||browser.end<Date.now()||!live(browser.id))return send(401)
+  const [,id,car,slot]=carPhoto
+  const args=[+id,car,+slot]
+  if(req.method==='GET'){
+   const pic=sql('SELECT jpeg FROM carphotos WHERE owner=? AND car=? AND slot=?').get(...args)
+   return pic?send(200,Buffer.from(pic.jpeg),'image/jpeg'):send(404)
+  }
+  if(req.headers.origin!==origin||browser.id!==+id)return send(403)
+  if(req.method==='DELETE'){
+   sql('DELETE FROM carphotos WHERE owner=? AND car=? AND slot=?').run(...args)
+   return send(200,{})
+  }
+  if(req.method!=='POST'||!sql("SELECT 1 FROM events WHERE owner=? AND job='drive' AND substr(id,-16)=?").get(+id,car))return send(400)
+  const parts=[];let size=0
+  for await(const part of req){size+=part.length;if(size>1500000)return send(413);parts.push(part)}
+  const jpg=Buffer.concat(parts)
+  if(jpg[0]!==255||jpg[1]!==216)return send(400)
+  sql('INSERT OR REPLACE INTO carphotos VALUES(?,?,?,?)').run(...args,jpg)
+  return send(200,{})
+ }
  if(req.method==='GET'){
+
   if(path==='/')return send(200,html,'text/html; charset=utf-8')
   if(path==='/app.js')return send(200,script,'text/javascript')
-  const session=pages.get((req.headers.cookie||'').match(/(?:^|; )hud=([a-f0-9]+)/)?.[1])
+  const session=browser
   if(!session||session.end<Date.now()||!live(session.id))return send(401)
+  if(path.startsWith('/icon/')){
+   const icon=sql('SELECT jpeg FROM icons WHERE name=?').get(decodeURIComponent(path.slice(6)))
+   return icon?send(200,Buffer.from(icon.jpeg),'image/jpeg'):send(404)
+  }
   if(path==='/data')return send(200,{
+   photos:sql('SELECT owner,car,slot FROM carphotos').all(),canRemove:admin(session.id),viewer:session.id,icons:sql('SELECT name FROM icons').all().map(r=>r.name),
    owners:sql('SELECT id,nick,job,seen,staticId FROM owners WHERE seen>0 OR EXISTS(SELECT 1 FROM events WHERE owner=owners.id)').all(),
    rows:sql('SELECT owner,id,day,job,label,pay,quantity,seconds,sessionStart,clock,photo IS NOT NULL AS shot FROM events ORDER BY day DESC,sessionStart DESC,clock DESC').all(),
    prices:sql('SELECT * FROM prices ORDER BY name').all(),
@@ -95,10 +136,20 @@ const server=createServer(async(req,res)=>{
  }
  if(req.method!=='POST'||(req.headers.origin&&req.headers.origin!==origin))return send(403)
  const owner=sql('SELECT id FROM owners WHERE hash=?').get(digest((req.headers.authorization||'').replace(/^Bearer /,'')))?.id
- if(!owner&&path!=='/login')return send(401)
+ if(!owner&&path!=='/login'){
+  const hash=digest((req.headers.authorization||'').replace(/^Bearer /,''))
+  if(sql('SELECT 1 FROM revoked WHERE hash=?').get(hash))return send(410,{error:'owner_revoked'})
+  return send(401)
+ }
  const chunks=[];let n=0
  for await(const c of req){n+=c.length;if(n>(owner?8000000:256))return send(413);chunks.push(c)}
  const body=JSON.parse(Buffer.concat(chunks).toString())
+ if(path==='/icon'){
+  const img=Buffer.from(body.bytes,'base64')
+  if(img.length>150000||img[0]!==255||img[1]!==216||!sql('SELECT name FROM prices WHERE name=?').get(body.name))return send(400)
+  sql('INSERT OR IGNORE INTO icons VALUES(?,?,?)').run(body.name,img,owner)
+  return send(200,{})
+ }
  if(path==='/prices'){
   const result=exchange(owner,body.changes)
   return result?send(200,result):send(400)
