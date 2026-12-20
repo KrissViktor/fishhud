@@ -110,8 +110,45 @@ function fitStats(){
  }
 }
 new ResizeObserver(fitStats).observe(el('stats'))
+function shotButton(parent,r){
+ if(!r.shot)return
+ add(parent,'button','Снимок').onclick=()=>{
+  el('photo').src='/photo/'+r.owner+'/'+r.id
+  el('modal').showModal()
+ }
+}
+function catchTable(session,rows,offset){
+ const wrap=add(session,'div','','catch-scroll')
+ wrap.tabIndex=0
+ const table=add(wrap,'table','','catches')
+ table.setAttribute('aria-label','Улов за сессию')
+ const head=table.createTHead().insertRow()
+ for(const title of ['Время','Рыба','Вес, г','Цена за г','Оценка','Получено','Снимок'])add(head,'th',title).scope='col'
+ const body=table.createTBody()
+ const amount=n=>n==null?'—':money(n)
+ for(const r of rows){
+  const tr=body.insertRow(),f=r.fish
+  const [name,weight,kind]=r.label.split(' · ')
+  add(tr,'td',r.clock||'—')
+  const fish=add(tr,'td',name)
+  if(kind)add(fish,'small',kind)
+  if(f?.released){
+   tr.className='released'
+   add(fish,'small','Отпущен','release-label')
+  }
+  const approx=f?.approx??weight?.includes('~')
+  add(tr,'td',(approx?'≈ ':'')+r.quantity.toLocaleString('ru-RU'))
+  add(tr,'td',amount(f?.rate))
+  add(tr,'td',amount(f?.estimate))
+  add(tr,'td',f?.released?'—':amount(f?f.paid:r.pay||null))
+  const shot=add(tr,'td',r.shot?'':'—')
+  shotButton(shot,r)
+ }
+ if(offset)wrap.scrollLeft=offset
+}
 function historyRows(){
  const root=el('history'),opened=[...root.querySelectorAll('details[open]')].map(e=>e.dataset.day)
+ const offsets=new Map([...root.querySelectorAll('.catch-scroll')].map(n=>[n.parentElement.dataset.day,n.scrollLeft]))
  root.replaceChildren()
  const tabs=el('tabs'),cars=el('cars'),player=el('player').value,job=el('job')
  tabs.replaceChildren();cars.replaceChildren()
@@ -180,20 +217,18 @@ function historyRows(){
    const summary=add(s,'summary',[title,jobs[first.job],display(first.owner),'Записей: '+rows.length].join('   ·   '))
    if(first.job!=='drive')add(summary,'b','   ·   '+total(rows))
    fishSummary(summary,rows)
+   if(first.job==='fish'){
+    const draw=()=>{if(s.open&&!s.querySelector('table'))catchTable(s,rows,offsets.get(key))}
+    s.ontoggle=draw
+    draw()
+    continue
+   }
    for(const r of rows){
    const line=add(s,'div','','line')
    if(r.clock)add(line,'time',r.clock)
-   const desc=add(line,'span',r.label,'description')
-   if(r.fish){
-    const f=r.fish
-    if(f.released)add(line,'strong','Отпущен','released')
-    else{
-     const amount=n=>n==null?'—':money(n)
-     add(desc,'small','За грамм '+amount(f.rate)+' · Оценка '+amount(f.estimate)+' · Получено '+amount(f.paid),'breakdown')
-     add(line,'b',f.paid==null&&f.estimate==null?'—':total([r]))
-    }
-   }else if(r.job!=='drive')add(line,'b',money(r.pay))
-   if(r.shot)add(line,'button','Снимок').onclick=()=>{el('photo').src='/photo/'+r.owner+'/'+r.id;el('modal').showModal()}
+   add(line,'span',r.label,'description')
+   if(r.job!=='drive')add(line,'b',money(r.pay))
+   shotButton(line,r)
    }
   }
  }

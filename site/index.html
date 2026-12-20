@@ -68,7 +68,22 @@ nav{gap:8px}#tabs button,#reset,input{padding:7px 9px}
 #result{color:var(--accent)}
 #pages button[hidden]{display:none}
 .breakdown{display:block;color:#c5c5c5;font-size:13px;font-weight:400;margin-top:5px}
-.description{flex:1 1 270px}#history .released{flex:none;min-width:0;color:#ccc}
+.description{flex:1 1 270px}
+.catch-scroll{overflow-x:auto;padding-bottom:10px;scrollbar-color:#555 #191919}
+.catches{width:100%;border-collapse:collapse;font-size:13px;font-variant-numeric:tabular-nums;white-space:nowrap}
+.catches th,.catches td{padding:10px 8px;text-align:right;border-bottom:1px solid #333}
+.catches th{background:#303030;color:#ddd;font-weight:600}
+.catches :is(th,td):nth-child(-n+2){text-align:left}
+.catches :is(th,td):last-child{text-align:center}
+.catches tbody tr:nth-child(even){background:#1b1b1b}
+.catches tbody tr:hover{background:#302129}
+.catches td:nth-child(2){font-weight:600;width:100%}
+.catches small{display:block;font-size:12px;font-weight:400}
+.catches .released{color:#aaa}
+.catches .release-label{color:var(--accent)}
+.catches button{padding:4px 8px;border-radius:6px}
+@container(max-width:700px){.catches :is(th,td):nth-child(2){position:sticky;left:0;background:#242424;box-shadow:2px 0 #383838;white-space:normal;min-width:112px;max-width:145px}}
+
 </style>
 <main><header><b>Majestic <i>HUD</i></b><span id="status">Проверка доступа…</span></header>
 <section id="locked"><h1>Вход в Majestic HUD</h1><p>Запустите FishHUD и выберите в трее «Открыть сайт».</p></section>
