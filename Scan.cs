@@ -313,7 +313,7 @@ partial class Fish {
    bool active=window!=IntPtr.Zero;
 
    if(!active||missing>0||current!=null||Get<System.Windows.Controls.TextBlock>(hud,"auto").Text=="Ожидание игры")Get<System.Windows.Controls.TextBlock>(hud,"auto").Text=active?"●  Автозапись включена":"Ожидание игры";
-   if(!active){if(current!=null)toast.Hide();return;}
+   if(!active){EndCapture();if(current!=null)toast.Hide();return;}
    if(!OcrEngine.IsLanguageSupported(new Language("ru-RU"))){
     Get<System.Windows.Controls.TextBlock>(hud,"auto").Text="Нет русского OCR Windows";
     return;

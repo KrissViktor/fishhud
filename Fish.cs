@@ -757,7 +757,7 @@ partial class Fish {
     theme=ReadTheme();Init();hud.Show();Refresh();driver=new Overlay();driver.LoadData();
     int initial=0;if(File.Exists(ModePath))int.TryParse(File.ReadAllText(ModePath),out initial);
     Switch(initial>=0&&initial<=2?initial:0);
-    app.Exit+=delegate{driver.Dispose();};
+    app.Exit+=delegate{if(!busy)EndCapture();driver.Dispose();};
     var h=new WindowInteropHelper(hud).Handle;
     HwndSource.FromHwnd(h).AddHook(Key);
     var savedKeys=File.Exists(KeyPath)?File.ReadAllLines(KeyPath).Select(x=>{int n;return int.TryParse(x,out n)?n:0;}).ToArray():keys;
