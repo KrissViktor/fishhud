@@ -99,6 +99,17 @@ function fishSummary(summary,rows){
  const details=catchStats(rows)
  if(details.length)add(summary,'small',details.map(([label,value])=>label+' '+value).join(' · '),'breakdown')
 }
+function fitStats(){
+ const grid=el('stats')
+ if(!grid.clientWidth)return
+ const count=grid.childElementCount
+ // Keep full rows and fall back to fewer columns for wider numbers or fonts.
+ for(const columns of (count===8?[4,2,1]:[3,1])){
+  grid.style.setProperty('--columns',columns)
+  if([...grid.children].every(card=>[...card.children].every(n=>n.scrollWidth<=n.clientWidth)))break
+ }
+}
+new ResizeObserver(fitStats).observe(el('stats'))
 function historyRows(){
  const root=el('history'),opened=[...root.querySelectorAll('details[open]')].map(e=>e.dataset.day)
  root.replaceChildren()
@@ -148,9 +159,13 @@ function historyRows(){
   }
  }
  const stats=el('stats');stats.replaceChildren()
- for(const [label,value] of [['Дней',new Set(list.map(r=>r.day)).size],['Записей',list.length],job.value==='drive'?['Пробег',list.reduce((v,r)=>v+r.quantity,0).toFixed(2)+' км']:['Итого',total(list)],...catchStats(list)]){
+ const fishStats=catchStats(list)
+ const metrics=[['Дней',new Set(list.map(r=>r.day)).size],['Записей',list.length],...fishStats]
+ metrics.push(job.value==='drive'?['Пробег',list.reduce((v,r)=>v+r.quantity,0).toFixed(2)+' км']:['Итого',total(list)])
+ for(const [label,value] of metrics){
   const box=add(stats,'article');add(box,'span',label);add(box,'strong',String(value))
  }
+ fitStats()
  if(!list.length)add(root,'span','Записей нет')
  for(const [day,group] of Object.entries(Object.groupBy(list,r=>r.day))){
   const d=add(root,'details');d.dataset.day=day;d.open=opened.includes(day)

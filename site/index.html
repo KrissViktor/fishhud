@@ -41,9 +41,14 @@ aside h2{margin:0 0 14px;display:flex;align-items:center;justify-content:space-b
 #members .remove:hover{background:#632d39}
 h1{font-size:30px;margin:4px 0 20px;overflow-wrap:anywhere}
 .journal>small{letter-spacing:.13em;color:var(--accent)}
-#stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:10px}
-#stats article{min-width:0;padding:14px;overflow-wrap:anywhere}
-#stats strong{font-variant-numeric:tabular-nums;color:white;font-size:21px}
+.journal{container-type:inline-size}
+#stats{display:grid;grid-template-columns:repeat(var(--columns,1),minmax(0,1fr));gap:10px}
+#stats article{min-width:0;padding:12px;border-radius:12px;white-space:nowrap}
+#stats span{display:block;font-size:14px;line-height:1.35}
+#stats strong{font-variant-numeric:tabular-nums;color:white;font-size:clamp(17px,2.55cqi,21px);line-height:1.25;margin-top:6px}
+#stats article:last-child{border-color:#b33458;background:linear-gradient(115deg,#361e25,#211b1d)}
+#stats+small{display:block;color:#bcbcbc;letter-spacing:normal;margin-top:12px}
+@container(max-width:420px){#stats{gap:8px}#stats article{padding:10px}#stats span{font-size:13px}}
 #history>details{background:#202020;border-radius:12px;margin:8px 0;padding:4px 14px}
 #history details details{background:#101010}
 #history,#board{overflow-wrap:anywhere}
