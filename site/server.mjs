@@ -69,10 +69,18 @@ function exchange(owner,changes){
 db.exec('CREATE TABLE IF NOT EXISTS admins(owner INTEGER PRIMARY KEY REFERENCES owners ON DELETE CASCADE); CREATE TABLE IF NOT EXISTS icons(name TEXT PRIMARY KEY, jpeg BLOB,owner INTEGER REFERENCES owners ON DELETE CASCADE)')
 db.exec('CREATE TABLE IF NOT EXISTS revoked(hash TEXT PRIMARY KEY); CREATE TABLE IF NOT EXISTS carphotos(owner INTEGER REFERENCES owners ON DELETE CASCADE,car TEXT, slot INTEGER, jpeg BLOB,PRIMARY KEY(owner,car,slot))')
 const admin=id=>!!sql('SELECT owner FROM admins WHERE owner=?').get(id)
-const pages=new Map(), tickets=new Map()
-const clear=id=>{for(const map of [pages,tickets])for(const [k,v] of map)if(v.id===id)map.delete(k)}
+db.exec("CREATE TABLE IF NOT EXISTS browser_sessions(hash TEXT PRIMARY KEY,owner INTEGER REFERENCES owners ON DELETE CASCADE,device TEXT REFERENCES devices(hash) ON DELETE CASCADE,login TEXT,expires INTEGER)")
+const tickets=new Map()
+const clear=(id,device)=>{
+ for(const [k,v] of tickets)if(v.id===id&&(!device||device===v.device))tickets.delete(k)
+ if(device)sql('DELETE FROM browser_sessions WHERE device=?').run(device)
+ else sql('DELETE FROM browser_sessions WHERE owner=?').run(id)
+}
 const live=id=>!!sql('SELECT id FROM owners WHERE id=? AND seen>?').get(id,Date.now()-35000)
-setInterval(()=>{for(const map of [pages,tickets])for(const [k,v] of map)if(v.end<Date.now()||!live(v.id))map.delete(k)},5000).unref()
+setInterval(()=>{
+ for(const [k,v] of tickets)if(v.end<Date.now()||!live(v.id))tickets.delete(k)
+ sql('DELETE FROM browser_sessions WHERE expires<?').run(Date.now())
+},30000).unref()
 const issuer=id=>admin(id)&&sql('SELECT staticId FROM owners WHERE id=?').get(id)?.staticId==='276490'
 const html=readFileSync(new URL('./index.html',import.meta.url))
 const script=readFileSync(new URL('./app.js',import.meta.url))
@@ -84,9 +92,20 @@ const server=createServer(async(req,res)=>{
  }
  try{
  const path=req.url
- const browser=pages.get((req.headers.cookie||'').match(/(?:^|; )hud=([a-f0-9]+)/)?.[1])
+ const cookie=(req.headers.cookie||'').match(/(?:^|; *)hud=([a-f0-9]{64})(?:;|$)/)?.[1]
+ const sessionHash=cookie&&digest(cookie)
+ const browser=cookie&&sql('SELECT owner AS id,expires AS end FROM browser_sessions WHERE hash=? AND expires>?').get(sessionHash,Date.now())
+ const flags='; HttpOnly; SameSite=Strict; Path=/'+(secure?'; Secure':'')
+ if(path==='/logout'&&req.method==='POST'){
+  if(req.headers.origin!==origin)return send(403)
+  if(cookie)sql('DELETE FROM browser_sessions WHERE hash=?').run(sessionHash)
+  res.setHeader('Set-Cookie','hud=; Max-Age=0'+flags)
+  return send(200,{})
+ }
+ if(browser&&path==='/data'&&browser.end<Date.now()+6*day)
+  sql('UPDATE browser_sessions SET expires=? WHERE hash=?').run(Date.now()+7*day,sessionHash)
  if(req.method==='POST'&&path==='/revoke'){
-  if(req.headers.origin!==origin||!browser||browser.end<Date.now()||!live(browser.id)||!admin(browser.id))return send(403)
+  if(req.headers.origin!==origin||!browser||browser.end<Date.now()||!admin(browser.id))return send(403)
   const target=Number(req.headers['x-remove-owner'])
   if(!Number.isSafeInteger(target)||target<1||admin(target))return send(400)
   sql('INSERT OR IGNORE INTO revoked SELECT hash FROM devices WHERE owner=?').run(target)
@@ -96,7 +115,7 @@ const server=createServer(async(req,res)=>{
   return send(200,{})
  }
  if(req.method==='POST'&&path==='/decide'){
-  if(req.headers.origin!==origin||!browser||browser.end<Date.now()||!live(browser.id)||!issuer(browser.id))return send(403)
+  if(req.headers.origin!==origin||!browser||browser.end<Date.now()||!issuer(browser.id))return send(403)
   const id=req.headers['x-request-id'],action=req.headers['x-decision']
   if(!validCode(id))return send(400)
   const r=sql("SELECT * FROM registrations WHERE id=? AND state='pending' AND created>?").get(id,Date.now()-7*day)
@@ -124,7 +143,7 @@ const server=createServer(async(req,res)=>{
  }
  const carPhoto=path.match(/^\/car\/(\d+)\/([0-9a-f]{16})\/([12])$/)
  if(carPhoto){
-  if(!browser||browser.end<Date.now()||!live(browser.id))return send(401)
+  if(!browser||browser.end<Date.now())return send(401)
   const [,id,car,slot]=carPhoto
   const args=[+id,car,+slot]
   if(req.method==='GET'){
@@ -150,7 +169,7 @@ const server=createServer(async(req,res)=>{
   if(path==='/')return send(200,html,'text/html; charset=utf-8')
   if(path==='/app.js')return send(200,script,'text/javascript')
   const session=browser
-  if(!session||session.end<Date.now()||!live(session.id))return send(401)
+  if(!session||session.end<Date.now())return send(401)
   if(path.startsWith('/icon/')){
    const icon=sql('SELECT jpeg FROM icons WHERE name=?').get(decodeURIComponent(path.slice(6)))
    return icon?send(200,Buffer.from(icon.jpeg),'image/jpeg'):send(404)
@@ -223,12 +242,14 @@ const server=createServer(async(req,res)=>{
   tickets.delete(body.ticket)
   if(!t||t.end<Date.now()||!live(t.id))return send(401)
   const sid=token()
-  pages.set(sid,{id:t.id,end:Date.now()+86400000})
-  res.setHeader('Set-Cookie','hud='+sid+'; HttpOnly; SameSite=Strict; Path=/'+(secure?'; Secure':''))
+  if(cookie)sql('DELETE FROM browser_sessions WHERE hash=?').run(sessionHash)
+  sql('INSERT INTO browser_sessions VALUES(?,?,?,?,?)').run(digest(sid),t.id,t.device,t.login,Date.now()+7*day)
+  res.setHeader('Set-Cookie','hud='+sid+flags)
   return send(200,{})
  }
  if(path==='/offline'){
-  clear(owner);sql('UPDATE owners SET seen=0 WHERE id=?').run(owner)
+  if(body.logout===true)clear(owner,auth)
+  sql('UPDATE owners SET seen=0 WHERE id=?').run(owner)
   return send(200,{})
  }
  if(path==='/image'){
@@ -243,7 +264,11 @@ const server=createServer(async(req,res)=>{
  const bound=sql('SELECT staticId FROM owners WHERE id=?').get(owner).staticId
  if(number&&((bound&&number!==bound)||sql('SELECT id FROM owners WHERE staticId=? AND id<>?').get(number,owner)))return send(409,{error:'static_conflict'})
  const original=new Map()
- if(!live(owner))clear(owner)
+ const login=validCode(body.login)?body.login:''
+ if(login){
+  sql('DELETE FROM browser_sessions WHERE device=? AND login<>?').run(auth,login)
+  for(const [k,v] of tickets)if(v.device===auth&&v.login!==login)tickets.delete(k)
+ }
  const put=sql('INSERT INTO events(owner,id,day,job,label,pay,quantity,seconds,sessionStart,clock,fish) VALUES(?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT(owner,id) DO UPDATE SET fish=coalesce(excluded.fish,events.fish),pay=CASE WHEN excluded.fish IS NULL AND events.fish IS NOT NULL THEN events.pay ELSE excluded.pay END,label=excluded.label,quantity=excluded.quantity,seconds=excluded.seconds,sessionStart=coalesce(excluded.sessionStart,events.sessionStart),clock=coalesce(excluded.clock,events.clock)')
  db.exec('BEGIN')
  try{
@@ -276,7 +301,7 @@ const server=createServer(async(req,res)=>{
   db.exec('COMMIT')
  }catch{db.exec('ROLLBACK');return send(400)}
  const ticket=body.open?token():''
- if(ticket)tickets.set(ticket,{id:owner,end:Date.now()+30000})
+ if(ticket)tickets.set(ticket,{id:owner,device:auth,login,end:Date.now()+30000})
  const pending=body.shots?sql("SELECT id FROM events WHERE owner=? AND job!='drive' AND photo IS NULL ORDER BY day DESC,rowid DESC").all(owner)
   .map(r=>original.get(r.id)).filter(Boolean).slice(0,8):[]
  return send(200,{ticket,need:pending[0]||'',pending,staticId:bound||number||''})

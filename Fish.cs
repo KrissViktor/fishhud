@@ -260,7 +260,7 @@ partial class Fish {
   Get<TextBlock>(hud,"count").Text="В улове   "+t.Kept.Count();
   Get<TextBlock>(hud,"weight").Text=(t.Weight/1000m).ToString("0.###")+" кг";
   Get<TextBlock>(hud,"paid").Text="Итого    "+t.Income;
-  if(now>=until)toast.Hide();
+  if(now>=until||!Game())toast.Hide();
  }
  static void Open(Window w){
   panel=w; w.Show(); w.Activate();
@@ -757,7 +757,7 @@ partial class Fish {
     theme=ReadTheme();Init();hud.Show();Refresh();driver=new Overlay();driver.LoadData();
     int initial=0;if(File.Exists(ModePath))int.TryParse(File.ReadAllText(ModePath),out initial);
     Switch(initial>=0&&initial<=2?initial:0);
-    app.Exit+=delegate{if(!busy)EndCapture();driver.Dispose();};
+    app.Exit+=delegate{driver.Dispose();};
     var h=new WindowInteropHelper(hud).Handle;
     HwndSource.FromHwnd(h).AddHook(Key);
     var savedKeys=File.Exists(KeyPath)?File.ReadAllLines(KeyPath).Select(x=>{int n;return int.TryParse(x,out n)?n:0;}).ToArray():keys;

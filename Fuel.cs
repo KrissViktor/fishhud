@@ -109,6 +109,7 @@ partial class Overlay {
  string driveStatus="Ищу спидометр",reward="",inventoryTime="";
  DateTime rewardEnd;
  Stock supplies;
+ long lastBagNotice=-10000,lastPassNotice=-10000,lastMeterNotice=-10000;
  long lastDrive,nextDrive,pendingAt;
  readonly System.Diagnostics.Stopwatch road=new System.Diagnostics.Stopwatch();
  void LoadGarage(){
@@ -252,6 +253,18 @@ partial class Overlay {
     if(bag!=null){ObserveFood(bag.food);supplies=bag;inventoryTime=DateTime.Now.ToString("HH:mm");}
     if(pass){rewardEnd=DateTime.UtcNow.AddSeconds(seconds);reward=level>0?"Ур. "+level:"Награда";}
     if(bag!=null||pass)SaveStatus();
+    if(bag!=null){
+     if(now-lastBagNotice>8000)Fish.ReadNotice("Инвентарь прочитан","Еда "+bag.food+"% · Вода "+bag.water+"%");
+     lastBagNotice=now;
+    }
+    if(pass){
+     if(now-lastPassNotice>8000)Fish.ReadNotice("Награда F2",TimeSpan.FromSeconds(seconds).ToString(@"mm\:ss"));
+     lastPassNotice=now;
+    }
+    if(v!=null&&Fish.RecordingDrive&&lastDrive==now){
+     if(now-lastMeterNotice>8000)Fish.ReadNotice("Приборы прочитаны",v.litres+" л · "+v.odo+" км");
+     lastMeterNotice=now;
+    }
     if(Fish.RecordingDrive){SaveGarage();Invalidate();}
    };
   }

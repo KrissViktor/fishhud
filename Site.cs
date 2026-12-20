@@ -53,6 +53,16 @@ partial class Overlay {
  }
 }
 partial class Fish {
+ static string LoginId(){
+  try{
+   using(var k=Microsoft.Win32.Registry.CurrentUser.CreateSubKey(@"Volatile Environment\FishHUD",Microsoft.Win32.RegistryKeyPermissionCheck.ReadWriteSubTree,Microsoft.Win32.RegistryOptions.Volatile)){
+    string id=k.GetValue("Login") as string;
+    if(string.IsNullOrEmpty(id)){id=Guid.NewGuid().ToString("N")+Guid.NewGuid().ToString("N");k.SetValue("Login",id);}
+    return id;
+   }
+  }catch(Exception){return "";}
+ }
+ static readonly string windowsLogin=LoginId();
  static bool revoked;
  static System.Windows.Application ApplicationInstance(){return System.Windows.Application.Current;}
  static bool directSite;
@@ -166,7 +176,7 @@ partial class Fish {
      }catch(IOException){}catch(UnauthorizedAccessException){}
     }
     var deleted=Directory.GetFiles(folder,"*.deleted").Select(p=>"f"+Path.GetFileNameWithoutExtension(p).Replace("-","")).Where(id=>Regex.IsMatch(id,"^f[a-f0-9]{32}$")).ToArray();
-    string reply=Send("/sync",new {who,job,shots,open,data,staticId,deleted});
+    string reply=Send("/sync",new {who,job,shots,open,data,staticId,deleted,login=windowsLogin});
     var result=json.Deserialize<Dictionary<string,object>>(reply);
     if(shots&&!open){
      var ids=result.ContainsKey("pending")?((System.Collections.IEnumerable)result["pending"]).Cast<string>():new[]{(string)result["need"]};
@@ -255,7 +265,7 @@ partial class Fish {
   if(enabled)await Sync(false);
   else if(stop){
    status="Отключено";
-   try{await Task.Run(()=>Send("/offline",new {}));}catch(WebException){}
+   try{await Task.Run(()=>Send("/offline",new {logout=true}));}catch(WebException){}
   }
  }
  static void SiteMenu(ContextMenuStrip menu){
@@ -265,8 +275,9 @@ partial class Fish {
   if(File.Exists(PendingPath))ApplicationInstance().Dispatcher.BeginInvoke(new Action(async delegate{await Registration();}));
   var pulse=new System.Windows.Threading.DispatcherTimer{Interval=TimeSpan.FromSeconds(10)};
   pulse.Tick+=async delegate{if(string.IsNullOrEmpty(key))await Registration();else await Sync(false);};pulse.Start();
+  bool ending=false;System.Windows.Application.Current.SessionEnding+=delegate{ending=true;};
   System.Windows.Application.Current.Exit+=delegate{
-   pulse.Stop();if(enabled)try{Send("/offline",new {});}catch(Exception){}
+   pulse.Stop();if(enabled)try{Send("/offline",new {logout=ending});}catch(Exception){}
   };
  }
  static void ConnectSite(){

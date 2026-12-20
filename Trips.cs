@@ -222,7 +222,7 @@ partial class Overlay {
  panel.Save(t.path+".tmp",System.Drawing.Imaging.ImageFormat.Png);
  File.Move(t.path+".tmp",t.path);
  }catch(Exception){note="Ошибка записи отчёта";Invalidate();return;}
- session=t.session;trips.Add(t);latched=true;note="";SaveTrips();Invalidate();Fish.Switch(1);
+ session=t.session;trips.Add(t);latched=true;note="";SaveTrips();Invalidate();Fish.Switch(1);Fish.ReadNotice("Рейс записан",t.km+" км · $"+t.pay);
  }
  void DrawTrips(){
   var list=trips.Where(t=>t.session==session).ToList();

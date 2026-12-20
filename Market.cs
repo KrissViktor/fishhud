@@ -86,7 +86,7 @@ partial class Fish {
   if(found==null)return;
   if(found.Count>0){
    ApplyPrices(found);
-   Exchange(found);
+   Exchange(found);ReadNotice("Цены прочитаны","Позиций в лавке · "+found.Count);
    requested=false;
   }
   marketStatus=found.Count>0?"Лавка · цен обновлено: "+found.Count:"Лавка · прокрутите список";

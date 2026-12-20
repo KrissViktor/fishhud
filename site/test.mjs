@@ -25,7 +25,7 @@ try{
  register(1,key,'a'.repeat(64))
  const post=(path,payload,k=key,d='a'.repeat(64))=>fetch(base+path,{method:'POST',headers:{'X-Hud-Device':d,Authorization:'Bearer '+k},body:JSON.stringify(payload)})
  const row={id:'f12345678-0000-4000-abcd-0123456789ab',job:'fish',day:'2026-12-19',label:'Рыба',pay:15.23,quantity:817,seconds:0}
- const info={staticId:'123456',who:'Example User',job:'Рыбалка',shots:true,open:true,data:[row]}
+ const info={login:"a".repeat(64),staticId:'123456',who:'Example User',job:'Рыбалка',shots:true,open:true,data:[row]}
  assert.equal((await fetch(base+'/data')).status,401)
  assert.equal((await post('/sync',info,'wrong')).status,401)
  const timing={sessionStart:'2026-12-19T19:07:02',clock:'19:44:41'}
@@ -133,6 +133,11 @@ try{
  assert.equal(await syncFish(fish,[fid]),undefined)
  assert.equal(await syncFish(fish),undefined)
  await post('/offline',{})
+ assert.equal((await get('/data')).status,200)
+ const resumed={...info,staticId:'276490',open:false}
+ assert.equal((await post('/sync',resumed)).status,200)
+ assert.equal((await get('/data')).status,200)
+ assert.equal((await post('/sync',{...resumed,login:'b'.repeat(64)})).status,200)
  assert.equal((await get('/data')).status,401)
  assert.equal((await get('/photo/1/f1234567800004000abcd0123456789ab')).status,401)
  if(process.argv[2]){

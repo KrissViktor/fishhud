@@ -279,21 +279,32 @@ function renderRequests(requests=[]){
   }
  }
 }
+el('logout').onclick=async()=>{
+ try{
+  if(!(await fetch('/logout',{method:'POST'})).ok)throw Error()
+  location.replace('/')
+ }catch{alert('Не удалось выйти. Проверьте соединение и повторите попытку.')}
+}
 async function poll(){
  try{
   if(location.hash){
    const ticket=location.hash.slice(1);history.replaceState(null,'','/')
-   if(!(await fetch('/login',{method:'POST',body:JSON.stringify({ticket})})).ok)throw Error()
+   await fetch('/login',{method:'POST',body:JSON.stringify({ticket})})
   }
-  const next=await (await fetch('/data')).json()
+  const response=await fetch('/data')
+  if(response.status===401){data=null;throw Error()}
+  if(!response.ok)throw Error()
+  const next=await response.json()
   if(next.viewer!==data?.viewer){
    el('player').value=next.viewer
    car=''
   }
   data=next
   render()
-  el('content').hidden=false;el('locked').hidden=true;el('status').textContent='●  Подключено'
+  el('logout').hidden=false;el('content').hidden=false;el('locked').hidden=true;el('status').textContent='●  Подключено'
  }catch{
+  if(data){el('status').textContent='Нет связи · повтор через 10 с';return}
+  el('logout').hidden=true
   renderRequests([]);el('result').textContent='';data=null;el('player').value='';el('profile').textContent='История по дням';el('modal').close();el('photo').removeAttribute('src')
   for(const k of ['stats','members','tabs','cars','history','board','online','player','market','changes'])el(k).replaceChildren()
   el('content').hidden=true;el('locked').hidden=false;el('status').textContent='Нет доступа'
