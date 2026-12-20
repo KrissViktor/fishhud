@@ -17,7 +17,6 @@ header i{color:#ff246a}
 #history summary::marker{color:var(--accent)}
 #history time{font-variant-numeric:tabular-nums;color:#bcbcbc}
 #market{display:grid;grid-template-columns:repeat(auto-fit,minmax(195px,1fr));gap:12px}
-#market .line{display:grid;background:#161616;padding:14px;border-radius:12px;gap:6px}
 #market img,#market .empty{width:100%;height:118px;object-fit:contain;display:grid;place-items:center;margin:0}
 #market b{font-size:23px}
 #members,#cars,#tabs{display:flex;flex-wrap:wrap;gap:8px;margin:12px 0}
@@ -54,14 +53,12 @@ h1{font-size:30px;margin:4px 0 20px;overflow-wrap:anywhere}
 #history details details{background:#101010}
 #history,#board{overflow-wrap:anywhere}
 #cars:empty{display:none}
-#market .line{background:#202020}
 @media(max-width:800px){
 #work{display:block}aside{position:static;margin-bottom:24px}
 #members{max-height:170px}#pages button{font-size:14px;padding:10px 6px}
 nav{gap:8px}#tabs button,#reset,input{padding:7px 9px}
 #history details details{margin-left:0;padding:0 8px}
 #board{grid-template-columns:1fr}#market{grid-template-columns:1fr 1fr}
-#market .line strong{min-width:0}#market b{font-size:18px}
 }
 #requests .line{overflow-wrap:anywhere}#result{color:var(--accent)}
 #pages button[hidden]{display:none}
@@ -93,39 +90,37 @@ nav{gap:8px}#tabs button,#reset,input{padding:7px 9px}
 .downloads .download{background:#d81254}
 .downloads a:hover{filter:brightness(1.18)}
 @media(max-width:760px){#locked .intro{grid-template-columns:1fr}}
-#jumpChanges{color:var(--accent);font-weight:600;text-underline-offset:4px}
-#daily{scroll-margin-top:24px;margin-bottom:4px}
-#movement{display:flex;flex-wrap:wrap;gap:8px;margin:16px 0}
+#movement{display:flex;flex-wrap:wrap;gap:8px;margin:18px 0}
 #movement button{font-size:14px;padding:7px 12px}
-#changes{display:grid;gap:8px;font-variant-numeric:tabular-nums}
-#changes details{--ink:#ccc;background:#1d1d1d;border:1px solid #323232;border-radius:12px;overflow:hidden}
-#changes .up{--ink:#6de2b2}
-#changes .down{--ink:#ff6387}
-#changes summary{display:grid;grid-template-columns:minmax(0,1fr) 150px 112px 134px 12px;align-items:center;gap:16px;list-style:none;padding:15px 20px}
-#changes summary::-webkit-details-marker{display:none}
-#changes summary:hover,#changes [open] summary{background:#262626}
-#changes .fishName{overflow-wrap:anywhere}
-#changes small{display:block;font-weight:400;margin-top:3px}
-#changes .pricePair,#changes .delta{white-space:nowrap;text-align:right}
-#changes .delta{color:var(--ink)}
-.trend svg{display:block;width:100%;stroke:var(--ink);stroke-width:2.4;stroke-linejoin:round;stroke-linecap:round;fill:none}
-.chevron{width:8px;height:8px;border:solid #aaa;border-width:0 2px 2px 0;transform:rotate(45deg)}
-[open] .chevron{transform:rotate(225deg)}
-.ticks{max-height:260px;overflow:auto;padding:0 20px}
-.ticks>div{display:grid;grid-template-columns:1fr auto 70px;gap:10px;padding:10px 0;border-top:1px solid #333;font-size:14px;text-align:right}
-.ticks time{text-align:left;color:#ccc}
-@media(max-width:850px){
- #changes summary{grid-template-columns:1fr auto 10px;gap:8px 12px;padding:13px}
- #changes .fishName{grid-column:1/3}
- #changes .chevron{grid-column:3;grid-row:1}
- #changes .pricePair{text-align:left}
- #changes .delta{grid-column:2/4}
- #changes .trend{display:none}
-}
-@media(max-width:420px){
- #changes summary{font-size:13px}
- .ticks{padding:0 10px}
- .ticks>div{font-size:12px;gap:5px;grid-template-columns:1fr auto 55px}
+.up{--ink:#6de2b2}.down{--ink:#ff6387}.new{--ink:white}
+.delta{color:var(--ink,#c5c5c5);font-weight:600}
+.fishCard{display:grid;grid-template-rows:1fr 118px auto auto auto;gap:5px;text-align:left;background:#202020;border:1px solid #353535;border-radius:14px;padding:14px;min-width:0;font-variant-numeric:tabular-nums}
+.fishCard:hover,.fishCard:focus-visible{background:#272325;border-color:var(--accent)}
+.fishCard strong{overflow-wrap:anywhere;line-height:1.25}
+.fishCard img{min-width:0;max-width:100%}
+.fishCard .rate{display:flex;gap:5px;align-items:baseline}
+.fishCard .delta{font-size:14px}
+#fishDialog{width:min(720px,94vw);max-width:94vw;max-height:90dvh;padding:clamp(14px,3vw,26px);border:1px solid #414141;background:#191919;scrollbar-gutter:stable}
+#fishDialog h2{margin:0;overflow-wrap:anywhere;font-size:23px}
+#fishDialog form{display:flex;justify-content:space-between;align-items:center;gap:8px}
+#fishDialog form button{font-size:23px;line-height:1;padding:8px 11px}
+#priceFacts{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin:20px 0}
+#priceFacts strong{display:block;font-variant-numeric:tabular-nums}
+#pricePlot svg{display:block;width:100%;cursor:crosshair;touch-action:pan-y}
+#pricePlot text{font:12px 'Segoe UI',sans-serif;fill:#ccc}
+#pointValue{display:block;color:white;text-align:center;background:#292929;padding:8px;border-radius:8px;font-variant-numeric:tabular-nums}
+#priceLog{display:grid;max-height:185px;overflow:auto;gap:4px}
+#priceLog button{display:grid;grid-template-columns:1fr auto 68px;gap:10px;text-align:right;font-size:14px;font-variant-numeric:tabular-nums;background:#222;border-color:transparent}
+#priceLog button:hover,#priceLog button[aria-pressed=true]{border-color:var(--accent);background:#35222a}
+#priceLog time{text-align:left}
+@media(max-width:560px){
+ #market{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+ .fishCard{padding:10px;grid-template-rows:1fr 88px auto auto auto;font-size:14px}
+ #market img,#market .empty{height:88px}
+ .fishCard .delta{font-size:12px}
+ #priceFacts{grid-template-columns:1fr 1fr}
+ #priceLog button{font-size:12px;gap:5px;grid-template-columns:1fr auto 48px;padding:8px 4px}
+ #pointValue{font-size:13px}
 }
 </style>
 <main><header><b>Majestic <i>HUD</i></b><div><span id="status">Проверка доступа…</span> <button id="logout" hidden>Выйти</button></div></header>
@@ -160,7 +155,21 @@ nav{gap:8px}#tabs button,#reset,input{padding:7px 9px}
 <p>Сверьте ник, статик и код ПК с игроком. Дополнительный ПК получит доступ к существующему профилю. Заявки действуют 7 дней.</p>
 <div id="requests"></div><p id="result" role="status"></p></article></section>
 <section id="ranking" hidden><h1>Рейтинг по выручке</h1><p>≈ Включена оценка рыбы без суммы продажи.</p><div id="board"></div></section>
-<section id="prices" hidden><h1>Рыбный рынок</h1><a id="jumpChanges" href="#daily">Изменения за сутки ↓</a><h2>Цены за грамм</h2><div id="market"></div><h2 id="daily">Изменения за сутки</h2><small>Цена за грамм за 24 часа. Нажмите на название рыбы, чтобы увидеть историю цен.</small><div id="movement" role="group" aria-label="Динамика цен"></div><div id="changes"></div></section>
+<section id="prices" hidden>
+<h1>Рыбный рынок</h1>
+<p>Цены за грамм и изменения за 24 часа. Выберите рыбу, чтобы открыть график.</p>
+<div id="movement" role="group" aria-label="Динамика цен"></div>
+<div id="market"></div>
+</section>
+<dialog id="fishDialog" aria-labelledby="fishTitle">
+<form method="dialog"><h2 id="fishTitle"></h2><button aria-label="Закрыть график">×</button></form>
+<small>Цена за грамм · последние 24 часа · местное время</small>
+<div id="priceFacts"></div>
+<div id="pricePlot"></div>
+<output id="pointValue"></output>
+<h3>История цен</h3>
+<div id="priceLog"></div>
+</dialog>
 </section>
 <dialog id="modal"><form method="dialog"><button>Закрыть</button></form><img alt="Снимок работы" id="photo"></dialog></main>
 <script src="/app.js"></script></html>

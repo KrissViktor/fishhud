@@ -9,79 +9,149 @@ function display(id){
  const o=data.owners.find(x=>x.id===id)
  return (o?.nick||"Игрок №"+id)+(o?.staticId?" · #"+o.staticId:"")
 }
-el('jumpChanges').onclick=e=>{e.preventDefault();el('daily').scrollIntoView()}
-let movement='all'
-function groupChanges(events){
- const groups=new Map()
- for(const p of events){
-  if(!groups.has(p.name))groups.set(p.name,[])
-  groups.get(p.name).push(p)
+let chartMinute
+let movement='all', activeFish='', marketKey='', selectedTime
+const dayMs=86400000
+const fishDialog=el('fishDialog')
+const priceStamp=t=>new Date(t).toLocaleString('ru-RU',{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit',second:'2-digit'})
+function marketRows(){
+ const history=new Map()
+ for(const p of data.changes){
+  if(!history.has(p.name))history.set(p.name,[])
+  history.get(p.name).push(p)
  }
- return [...groups].map(([name,rows])=>{
-  rows.sort((a,b)=>b.changed-a.changed)
-  const first=rows.at(-1),last=rows[0],start=first.previous??first.cents
-  const diff=last.cents-start
-  const kind=diff>0?'up':diff<0?'down':first.previous==null&&rows.length===1?'new':'flat'
-  return {name,rows,start,last,diff,kind}
- }).sort((a,b)=>Math.abs(b.diff)-Math.abs(a.diff)||b.last.changed-a.last.changed||a.name.localeCompare(b.name,'ru'))
+ return data.prices.map(p=>{
+  const rows=(history.get(p.name)||[]).sort((a,b)=>a.changed-b.changed)
+  const start=rows[0]?.previous??rows[0]?.cents??p.cents
+  const diff=p.cents-start
+  const kind=diff>0?'up':diff<0?'down':rows.length===1&&rows[0].previous==null?'new':'flat'
+  const delta=diff?(diff>0?'↑ +':'↓ −')+money(Math.abs(diff)):kind==='new'?'Новая цена':rows.length?'Вернулась к прежней':'Без изменений'
+  return {...p,rows,start,diff,kind,delta}
+ })
 }
-function renderChanges(){
- const root=el('changes'),groups=groupChanges(data.changes)
- const filters=el('movement')
- const labels={all:'Все',up:'Подорожали',down:'Подешевели',flat:'Вернулись к прежней цене',new:'Новые'}
- const counts={all:groups.length}
- for(const g of groups)counts[g.kind]=(counts[g.kind]||0)+1
+function renderMarket(){
+ const key=JSON.stringify([movement,data.prices,data.changes,data.icons])
+ if(key===marketKey){
+  if(fishDialog.open&&Math.floor(data.now/60000)!==chartMinute)refreshChart()
+  return
+ }
+ marketKey=key
+ const list=marketRows(),filters=el('movement'),box=el('market')
+ const counts={all:list.length}
+ for(const p of list)counts[p.kind]=(counts[p.kind]||0)+1
  if(!counts[movement])movement='all'
- const key=JSON.stringify([movement,data.changes])
- if(root._key===key&&root.childElementCount)return
- root._key=key
- const opened=new Set([...root.querySelectorAll('details[open]')].map(n=>n.dataset.fish))
- const focus=filters.contains(document.activeElement)
+ const focused=filters.contains(document.activeElement)
+ const previous=box.contains(document.activeElement)&&document.activeElement.dataset.fish
  filters.replaceChildren()
- root.replaceChildren()
- el('jumpChanges').hidden=!groups.length
- if(!groups.length){add(root,'span','За последние 24 часа цены не менялись.');return}
- for(const [id,title] of Object.entries(labels)){
+ for(const [id,title] of Object.entries({all:'Все',up:'Подорожали',down:'Подешевели',flat:'Цена та же',new:'Новые'})){
   if(!counts[id])continue
   const btn=add(filters,'button',title+' · '+counts[id],id===movement?'active':'')
   btn.setAttribute('aria-pressed',String(id===movement))
-  btn.onclick=()=>{movement=id;renderChanges()}
-  if(focus&&id===movement)btn.focus({preventScroll:true})
+  btn.onclick=()=>{movement=id;renderMarket()}
+  if(focused&&id===movement)btn.focus({preventScroll:true})
  }
- const stamp=t=>new Date(t).toLocaleString('ru-RU',{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'})
- for(const {name,rows,start,last,diff,kind} of groups){
-  if(movement!=='all'&&kind!==movement)continue
-  const card=add(root,'details','',kind)
-  card.dataset.fish=name;card.open=opened.has(name)
-  const summary=add(card,'summary')
-  const heading=add(summary,'div','','fishName')
-  add(heading,'strong',name)
-  add(heading,'small','Обновлений: '+rows.length+' · '+stamp(last.changed))
-  const prices=add(summary,'div','','pricePair')
-  if(kind!=='new')add(prices,'span',money(start)+' → ')
-  add(prices,'strong',money(last.cents))
-  const values=rows.map(r=>r.cents).reverse()
-  if(rows.at(-1).previous!=null)values.unshift(start)
-  const chart=add(summary,'div','','trend')
-  if(values.length>1){
-   const ns='http://www.w3.org/2000/svg',svg=document.createElementNS(ns,'svg'),line=document.createElementNS(ns,'polyline')
-   const low=Math.min(...values),high=Math.max(...values)
-   svg.setAttribute('viewBox','0 0 110 32');svg.setAttribute('aria-hidden','true')
-   line.setAttribute('points',values.map((v,i)=>(3+104*i/(values.length-1))+','+(high===low?16:28-24*(v-low)/(high-low))).join(' '))
-   svg.append(line);chart.append(svg)
-   chart.title='Минимум '+money(low)+' · максимум '+money(high)
+ box.replaceChildren()
+ for(const p of list){
+  if(movement!=='all'&&movement!==p.kind)continue
+  const card=add(box,'button','','fishCard '+p.kind)
+  card.dataset.fish=p.name
+  card.setAttribute('aria-haspopup','dialog')
+  add(card,'strong',p.name)
+  if(data.icons.includes(p.name)){
+   const img=add(card,'img');img.alt='';img.loading='lazy';img.src='/icon/'+encodeURIComponent(p.name)
+  }else add(card,'small','Ожидаем снимок лавки','empty')
+  const rate=add(card,'span','','rate')
+  add(rate,'b',money(p.cents))
+  add(rate,'small','/ г')
+  add(card,'span',p.kind==='new'?p.delta:p.delta+' за 24 ч','delta')
+  add(card,'small',p.changed?'Обновлено '+priceStamp(p.changed).slice(0,-3):'Начальная цена')
+  card.onclick=()=>{
+   activeFish=p.name;selectedTime=undefined
+   el('fishTitle').textContent=p.name
+   fishDialog.showModal()
+   drawPriceChart(p)
+   fishDialog.scrollTop=0
   }
-  add(summary,'span',diff?(diff>0?'↑ +':'↓ −')+money(Math.abs(diff)):kind==='new'?'Новая':'Без изменений','delta')
-  add(summary,'span','','chevron').setAttribute('aria-hidden','true')
-  const log=add(card,'div','','ticks')
-  for(const p of rows){
-   const tick=add(log,'div')
-   add(tick,'time',stamp(p.changed)).dateTime=new Date(p.changed).toISOString()
-   add(tick,'span',p.previous==null?'Первая цена':money(p.previous)+' →')
-   add(tick,'strong',money(p.cents))
-  }
+  if(previous===p.name)card.focus({preventScroll:true})
  }
+ if(!list.length)add(box,'span','Цены пока не поступали')
+ if(fishDialog.open)refreshChart()
 }
+function refreshChart(){
+ const p=data&&marketRows().find(p=>p.name===activeFish)
+ if(p)drawPriceChart(p)
+ else fishDialog.close()
+}
+function drawPriceChart(p){
+ const now=data.now,from=now-dayMs
+ chartMinute=Math.floor(now/60000)
+ const points=p.rows.slice()
+ if(!points.length||points[0].previous!=null)points.unshift({changed:from,cents:p.start,base:true})
+ const low=Math.min(...points.map(t=>t.cents)),high=Math.max(...points.map(t=>t.cents))
+ const stats=el('priceFacts'),plot=el('pricePlot'),log=el('priceLog')
+ for(const n of [stats,plot,log])n.replaceChildren()
+ for(const [label,value] of [['Сейчас',money(p.cents)],['За 24 ч',p.delta],['Минимум',money(low)],['Максимум',money(high)]]){
+  const cell=add(stats,'div')
+  add(cell,'small',label);add(cell,'strong',value,label==='За 24 ч'?p.kind+' delta':'')
+ }
+ const width=Math.max(230,plot.clientWidth),left=54,right=width-24
+ const svg=document.createElementNS('http://www.w3.org/2000/svg','svg')
+ svg.setAttribute('viewBox','0 0 '+width+' 224')
+ svg.setAttribute('aria-hidden','true')
+ plot.append(svg)
+ function shape(tag,attrs,text){
+  const n=document.createElementNS(svg.namespaceURI,tag)
+  for(const [k,v] of Object.entries(attrs))n.setAttribute(k,v)
+  if(text)n.textContent=text
+  svg.append(n);return n
+ }
+ const x=t=>left+(right-left)*(t-from)/dayMs
+ const y=v=>low===high?100:178-154*(v-low)/(high-low)
+ const steps=width<450?2:4
+ for(let i=0;i<=steps;i++){
+  const t=from+dayMs*i/steps
+  shape('line',{x1:x(t),x2:x(t),y1:14,y2:187,stroke:'#343434'})
+  shape('text',{x:x(t),y:211,'text-anchor':'middle'},i===steps?'Сейчас':new Date(t).toLocaleTimeString('ru-RU',{hour:'2-digit',minute:'2-digit'}))
+ }
+ for(const v of new Set([low,Math.round((high+low)/2),high])){
+  shape('line',{x1:left,x2:right,y1:y(v),y2:y(v),stroke:'#484848','stroke-dasharray':'4 5'})
+  shape('text',{x:left-8,y:y(v)+4,'text-anchor':'end'},money(v))
+ }
+ const path=points.map((t,i)=>i?'H'+x(t.changed)+'V'+y(t.cents):'M'+x(t.changed)+' '+y(t.cents)).join(' ')+' H'+right
+ shape('path',{d:path,stroke:'#ff5387','stroke-width':2.5,fill:'none'})
+ for(const t of points)shape('circle',{cx:x(t.changed),cy:y(t.cents),r:3.5,fill:'#ff92b2'})
+ const marker=shape('circle',{r:5,stroke:'#ec195c','stroke-width':3,fill:'white'})
+ const buttons=new Map()
+ function select(t){
+  selectedTime=t.changed
+  marker.setAttribute('cx',x(t.changed));marker.setAttribute('cy',y(t.cents))
+  el('pointValue').textContent=(t.base?'Начало периода · ':'')+priceStamp(t.changed)+' · '+money(t.cents)+' / г'
+  for(const [point,button] of buttons)button.setAttribute('aria-pressed',String(point===t))
+ }
+ function nearest(e){
+  const rect=svg.getBoundingClientRect(),at=(e.clientX-rect.left)*width/rect.width
+  select(points.reduce((best,t)=>Math.abs(x(t.changed)-at)<Math.abs(x(best.changed)-at)?t:best))
+ }
+ svg.onpointermove=e=>{if(e.pointerType==='mouse')nearest(e)}
+ svg.onclick=nearest
+ for(const t of [...p.rows].reverse()){
+  const button=add(log,'button')
+  add(button,'time',priceStamp(t.changed))
+  add(button,'span',t.previous==null?'Первая цена':money(t.previous)+' →')
+  add(button,'strong',money(t.cents))
+  buttons.set(t,button);button.onclick=()=>select(t)
+ }
+ if(!p.rows.length)add(log,'span','За последние 24 часа цена не менялась.')
+ select(points.find(t=>t.changed===selectedTime)??points.at(-1))
+}
+fishDialog.onclose=()=>{
+ if(fishDialog.open)return
+ const last=activeFish;activeFish=''
+ for(const id of ['fishTitle','pricePlot','priceLog','priceFacts','pointValue'])el(id).replaceChildren()
+ const card=[...el('market').children].find(c=>c.dataset.fish===last)
+ if(card)card.focus({preventScroll:true})
+}
+new ResizeObserver(()=>{if(fishDialog.open)refreshChart()}).observe(el('pricePlot'))
 function render(){
  el('accessTab').hidden=!data.canIssue
  renderRequests(data.canIssue?data.requests:[])
@@ -105,22 +175,7 @@ function render(){
   }
   if(!rank)add(box,'span','Пока нет записей')
  }
- renderChanges()
- {
-  const box=el('market')
-  box.replaceChildren()
-  for(const p of data.prices){
-   const row=add(box,'div','','line')
-   add(row,'strong',p.name)
-   if(data.icons.includes(p.name)){
-     const img=add(row,'img');img.alt=p.name;img.loading='lazy';img.src='/icon/'+encodeURIComponent(p.name)
-    }else add(row,'small','Ожидаем снимок лавки','empty')
-   if(p.previous)add(row,'span',money(p.previous)+' →')
-   add(row,'b',money(p.cents))
-   add(row,'small',p.changed?new Date(p.changed).toLocaleString('ru-RU'):'Начальная цена')
-  }
-  if(!box.children.length)add(box,'span','Изменений не было')
- }
+ renderMarket()
  const members=el('members');members.replaceChildren()
  function member(id,label,status,active){
   const pair=add(members,'div')
@@ -377,8 +432,8 @@ async function poll(){
  }catch{
   if(data){el('status').textContent='Нет связи · повтор через 10 с';return}
   el('logout').hidden=true
-  renderRequests([]);el('result').textContent='';data=null;el('player').value='';el('profile').textContent='История по дням';el('modal').close();el('photo').removeAttribute('src')
-  for(const k of ['stats','members','tabs','cars','history','board','online','player','market','changes','movement'])el(k).replaceChildren()
+  renderRequests([]);el('result').textContent='';data=null;el('player').value='';el('profile').textContent='История по дням';el('modal').close();fishDialog.close();marketKey='';el('photo').removeAttribute('src')
+  for(const k of ['stats','members','tabs','cars','history','board','online','player','market','movement'])el(k).replaceChildren()
   el('content').hidden=true;el('locked').hidden=false;el('status').textContent='Нет доступа'
  }finally{setTimeout(poll,10000)}
 }
