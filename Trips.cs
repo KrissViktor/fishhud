@@ -125,8 +125,8 @@ partial class Overlay {
  for(int x=663;x<862;x++)for(int y=kmTop;y<kmTop+40;y++)if(b.GetPixel(x,y).R>125){left=Math.Min(left,x);right=Math.Max(right,x);}
  if(right>=left&&right-left<19)km=Digits(b,left-3,kmTop,right-left+7,40,false);
  }
- if(km==""){
- foreach(int zoom in new[]{2,3,4,1}){
+ {
+ foreach(int zoom in new[]{1,2,3,4}){
  var raw=Fish.Read(b,new Rectangle(650,kmTop,265,48),zoom);
  var match=Regex.Match(raw,@"(\d{1,4}(?:[.,]\d{1,2})?)\s*[кk][мm]",RegexOptions.IgnoreCase);
  if(match.Success){km=match.Groups[1].Value.Replace(',','.');break;}
@@ -143,6 +143,12 @@ partial class Overlay {
  if(right-left<=21)xp=Digits(b,left-4,total-22,right-left+8,44,true);
  }}
  string pay=Digits(b,(dollar.Left+18),total-22,Math.Min(955,groups.Last().Right+6)-(dollar.Left+18),44,true);
+ // Check small or touching digits independently of the green glyph masks.
+ var amount=new Rectangle(dollar.Left+16,total-22,955-dollar.Left-16,44);
+ if(amount.Width>0){
+  string first=Regex.Replace(Fish.Read(b,amount,3),@"\s","");
+  if(first!=pay&&Regex.IsMatch(first,@"^\d{1,8}$")&&first==Regex.Replace(Fish.Read(b,amount,4),@"\s",""))pay=first;
+ }
  return string.Join("|",km,skill,xp,pay);
  }
 
@@ -218,12 +224,19 @@ partial class Overlay {
  internal void Expire(long now){
  if(session!=0&&(trips.Count==0||now-trips.Last().time>=TimeSpan.TicksPerHour))ResetTrips();
  }
- internal void SaveReceipt(Bitmap panel,string data,int duration){
- if(latched)return;
+ internal void SaveReceipt(Bitmap panel,string data,int duration,int key){
 
  if(data=="")return;
  var t=Trip.Parse(data);
  if(t==null){var fields=data.Split('|');note="Не распознано · "+string.Join(", ",new[]{"км","навык","опыт","оплата"}.Where((name,i)=>fields[i]==""));Invalidate();return;}
+ if(latched&&trips.Count>0){
+  var last=trips.Last();
+  if(last.km==t.km&&last.pay==t.pay&&last.skill==t.skill&&last.xp==t.xp&&
+     (duration<0||last.seconds<0||last.seconds==duration)){
+   savedReceipt=key;
+   return;
+  }
+ }
  long now=DateTime.UtcNow.Ticks;Expire(now);
  t.time=now;t.session=session==0?now:session;
  t.seconds=duration;
@@ -233,7 +246,7 @@ partial class Overlay {
  panel.Save(t.path+".tmp",System.Drawing.Imaging.ImageFormat.Png);
  File.Move(t.path+".tmp",t.path);
  }catch(Exception){note="Ошибка записи отчёта";Invalidate();return;}
- session=t.session;trips.Add(t);latched=true;note="";SaveTrips();Invalidate();Fish.Switch(1);
+ session=t.session;trips.Add(t);savedReceipt=key;latched=true;note="";SaveTrips();Invalidate();Fish.Switch(1);
  }
  void DrawTrips(){
   var list=trips.Where(t=>t.session==session).ToList();

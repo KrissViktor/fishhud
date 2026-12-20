@@ -140,26 +140,39 @@ return Regex.Replace(Recognize(z),@"\s","");}}
    int start=0;
    for(int x=W-151;x<W-47;x++){
     var c=b.GetPixel(x,y);
-    if(c.G>95&&Math.Abs(c.R-c.G)<46&&Math.Abs(c.B-c.G)<46){
+    if(c.G>Math.Max(b.GetPixel(x,y-5).G,b.GetPixel(x,y+5).G)+35){
      if(start==0)start=x;
     }else{
      if(start!=0&&x-start>=26&&x-start<=42){
       int mid=(start+x)/2;
-      if(b.GetPixel(mid,y-5).G<90&&b.GetPixel(mid,y+5).G<90){cx=mid;cy=y;break;}
+      cx=mid;cy=y;break;
      }
      start=0;
     }
    }
   }
   if(cx==0)return null;
-  string fuel=ClassicNumber(b,cx,cy-18,160);
+  int background=b.GetPixel(cx,cy+5).G;
+  string fuel="";
+  foreach(int contrast in new[]{32,60,30,70}){
+   fuel=ClassicNumber(b,cx,cy-18,background+(255-background)*contrast/100);
+   if(fuel!="")break;
+  }
   if(fuel=="")return null;
-  string tank=ClassicNumber(b,cx,cy+17,80);
+  int peak=background;
+  for(int x=cx-22;x<=cx+22;x++)for(int y=cy+11;y<=cy+22;y++)peak=Math.Max(peak,(int)b.GetPixel(x,y).G);
+  if(peak-background<14)return null;
+  string tank="";
+  foreach(int contrast in new[]{55,45,65}){
+   tank=ClassicNumber(b,cx,cy+17,background+(peak-background)*contrast/100);
+   if(tank!="")break;
+  }
   if(tank=="")return null;
   int capacity=int.Parse(tank),litres=int.Parse(fuel);
   if(capacity<5||litres>capacity)return null;
-  foreach(int threshold in new[]{120,110,130}){
-   string s=ReadMaskedStrip(b,cx-446,cy+157,244,28,threshold,2,1).ToUpperInvariant().Replace('О','0').Replace('O','0');
+  int floor=b.GetPixel(cx-421,cy+158).G;
+  foreach(int threshold in new[]{130,floor+(255-floor)*40/100,145,120,155,110}){
+   string s=ReadMaskedStrip(b,cx-446,cy+157,244,28,threshold,threshold==130?3:2,1).ToUpperInvariant().Replace('О','0').Replace('O','0');
    if(Regex.IsMatch(s,@"^\d{5}$"))return new Vehicle{capacity=capacity,litres=litres,odo=int.Parse(s),wholeKm=true};
   }
   return null;

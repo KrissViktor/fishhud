@@ -87,21 +87,37 @@ partial class Overlay : IDisposable {
   using(var g=Graphics.FromImage(result))g.DrawImage(source,new Rectangle(Point.Empty,area.Size),rect,GraphicsUnit.Pixel);
   return result;
  }
+ // Only compare the receipt itself. The scene behind it changes continuously.
+ int? savedReceipt;
+ static int ReceiptKey(Bitmap panel){
+  int hash=17;
+  for(int y=240;y<860;y+=4)
+   for(int x=540;x<895;x+=4){
+    var p=panel.GetPixel(x,y);
+    hash=unchecked(hash*31+(p.G>120?1:0));
+   }
+  return hash;
+ }
  internal Action CheckDelivery(Bitmap frame,out bool dark){
   using(var edge=RegionOf(frame,new Rectangle(1455,710,6,320))){
    int hits=0;
    for(int y=0;y<320;y+=8){var c=edge.GetPixel(2,y);if(Math.Abs(c.G-17)<7&&Math.Abs(c.R-17)<7&&Math.Abs(c.B-17)<7)hits++;}
    dark=hits>=36;
   }
-  if(dark&&!latched){
+  if(dark){
    var panel=RegionOf(frame,new Rectangle(1440,490,960,1180));
    try{
+    int key=ReceiptKey(panel);
+    if(latched&&savedReceipt==key){
+     panel.Dispose();
+     return CheckRoad(frame,true);
+    }
     string data;
     using(var crop=panel.Clone(new Rectangle(0,60,960,825),panel.PixelFormat))data=Receipt(crop);
     if(data!=""){
      int duration=Duration(panel);
      var gauges=Measure(frame);
-     return delegate{using(panel){absent=0;SaveReceipt(panel,data,duration);}if(gauges!=null)gauges();};
+     return delegate{using(panel){absent=0;SaveReceipt(panel,data,duration,key);}if(gauges!=null)gauges();};
     }
    }catch{panel.Dispose();throw;}
    panel.Dispose();
