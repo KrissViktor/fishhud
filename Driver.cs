@@ -6,18 +6,29 @@ using System.Runtime.InteropServices;
 
 partial class Overlay : IDisposable {
  const int W=3840,H=2160;
- static bool PhoneFrame(Bitmap strip){
- int hits=0;
- for(int y=0;y<strip.Height;y+=4){
- for(int dx=-2;dx<=2;dx++){
- int left=4+dx,right=643+dx;
- if(strip.GetPixel(left,y).G<88||strip.GetPixel(right,y).G<88)continue;
- var a=strip.GetPixel(left+4,y);
- var b=strip.GetPixel(right-4,y);
- if(Math.Abs(a.G-55)<=12&&Math.Abs(b.G-55)<=12&&
-    Math.Abs(a.R-a.B)<10&&Math.Abs(b.R-b.B)<10){hits++;break;}
- }}
- return hits*4>=strip.Height*.8;
+ // The HUD can cover the upper right bezel. Sample below it, outside app content.
+ internal static bool HasPhone(Bitmap frame){
+  double k=frame.Height/(double)H;
+  if(frame.Width<715*k||frame.Height<540)return false;
+  int inset=(int)Math.Round(9*k);
+  for(int dx=-8;dx<=8;dx++){
+   int left=frame.Width-(int)Math.Round((696-dx)*k);
+   int right=frame.Width-(int)Math.Round((65-dx)*k);
+   int hits=0;
+   for(int row=0;row<12;row++){
+    int y=(int)((1440+50*row)*k);
+    if(Bezel(frame,left,y,inset)&&Bezel(frame,right,y,-inset))hits++;
+    if(hits>=8)return true;
+    if(row-hits>=4)break;
+   }
+  }
+  return false;
+ }
+ static bool Bezel(Bitmap frame,int x,int y,int inset){
+  var rim=frame.GetPixel(x,y);
+  if(Math.Abs(rim.G-54)>15||Math.Abs(rim.R-rim.G)>10||Math.Abs(rim.B-rim.G)>10)return false;
+  var inner=frame.GetPixel(x+inset,y);
+  return inner.R<24&&inner.G<24&&inner.B<24;
  }
  System.Windows.Window card;
  bool Visible{get{return card!=null&&card.IsVisible;}}
@@ -77,8 +88,6 @@ partial class Overlay : IDisposable {
   return result;
  }
  internal Action Check(Bitmap frame,bool driving){
-  bool phone;
-  using(var strip=RegionOf(frame,new Rectangle(3136,900,650,48)))phone=PhoneFrame(strip);
   bool dark=false;
   using(var edge=RegionOf(frame,new Rectangle(1455,710,6,320))){
    int hits=0;
@@ -97,10 +106,9 @@ partial class Overlay : IDisposable {
    }catch{panel.Dispose();throw;}
    panel.Dispose();
   }
-  var measure=!phone?Measure(frame):null;
+  var measure=Measure(frame);
   return delegate{
    if(dark)absent=0;else if(++absent>=3&&latched){latched=false;SaveTrips();}
-   Fish.Phone(phone);
    if(measure!=null)measure();
   };
  }
@@ -142,7 +150,7 @@ partial class Fish {
   if(phoneOpen==open||driver==null)return;
   phoneOpen=open;
   if(open){firstMeter=DateTime.MinValue;hud.Hide();toast.Hide();driver.Hide();if(idle!=null)idle.Hide();}
-  else if(!hidden){if(waiting)idle.Show();else if(mode==0)hud.Show();else driver.Show();}
+  else if(!hidden){if(waiting)idle.Show();else if(mode==0)hud.Show();else{driver.SetMode(mode==1);driver.Show();}}
  }
  internal static void ObserveMeter(bool visible){
   var now=DateTime.UtcNow;

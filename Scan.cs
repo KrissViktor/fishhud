@@ -332,6 +332,7 @@ partial class Fish {
    if(checkNumber)nextId=at.AddSeconds(5);
    var previous=current;
    Action roadUpdate=null;
+   bool? detectedPhone=null;
    bool driving=mode!=0;
    System.Collections.Generic.Dictionary<string,decimal> found=null;
    if(requested)cacheKey=null;
@@ -339,6 +340,8 @@ partial class Fish {
    var c=await System.Threading.Tasks.Task.Run(delegate{
     using(var b=Capture(size)){
      if(window!=GetForegroundWindow()||GameArea(window)!=size)return previous;
+     detectedPhone=Overlay.HasPhone(b);
+     if(detectedPhone.Value)return previous;
      if(checkNumber)number=ReadNumber(b);
      found=Market(b,false);
      r=Locate(b);
@@ -354,6 +357,8 @@ partial class Fish {
      return item;
     }
    });
+   if(detectedPhone.HasValue)Phone(detectedPhone.Value);
+   if(phoneOpen)return;
    if(roadUpdate!=null)roadUpdate();
    ConfirmNumber(number);
    UpdateMarket(found);

@@ -295,7 +295,7 @@ partial class Fish {
    until=DateTime.UtcNow.AddSeconds(6);
    toast.Left=(SystemParameters.PrimaryScreenWidth-toast.Width)/2;
    toast.Top=SystemParameters.PrimaryScreenHeight*.78;
-   toast.Show();
+   if(!phoneOpen)toast.Show();
   };
   return w;
  }
