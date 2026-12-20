@@ -36,23 +36,31 @@ partial class Fish {
  static Window Settings(){
   var w=Layer(@"<ScrollViewer Name='scroll' VerticalScrollBarVisibility='Auto'><StackPanel>
 <TextBlock FontSize='22' FontWeight='SemiBold'>Настройки FishHUD</TextBlock>
+<TextBlock Margin='0,14,0,5'>Тема оверлея</TextBlock>
+<ComboBox Name='themeChoice' Padding='7,5'/>
 <TextBlock Margin='0,16,0,6'>Игровой ник</TextBlock><TextBox Name='nick' MaxLength='40'/>
-<TextBlock Foreground='#B3CCD7' TextWrapping='Wrap' Margin='0,5,0,15'>Оставьте поле пустым для определения по трём поимкам.</TextBlock>
+<TextBlock Foreground='{DynamicResource HudHint}' TextWrapping='Wrap' Margin='0,5,0,15'>Оставьте поле пустым для определения по трём поимкам.</TextBlock>
 <TextBlock Margin='0,0,0,6'>Статик персонажа</TextBlock><TextBox Name='player'/>
-<TextBlock Foreground='#B3CCD7' TextWrapping='Wrap' Margin='0,5,0,0'>Введите номер из правого верхнего угла игры или оставьте поле пустым для автоопределения.</TextBlock>
+<TextBlock Foreground='{DynamicResource HudHint}' TextWrapping='Wrap' Margin='0,5,0,0'>Введите номер из правого верхнего угла игры или оставьте поле пустым для автоопределения.</TextBlock>
 <TextBlock Name='pricesInfo' Margin='0,10,0,16' TextWrapping='Wrap'/>
 <TextBlock Name='pcCode' Margin='0,0,0,6'/>
 <Button Name='register' Margin='0,0,0,8'>Отправить заявку на регистрацию</Button>
-<TextBlock Name='siteInfo' TextWrapping='Wrap' Foreground='#88EAD6'/>
+<TextBlock Name='siteInfo' TextWrapping='Wrap' Foreground='{DynamicResource HudAccent}'/>
 <CheckBox Name='sync' Margin='0,10,0,6' Foreground='White'>Синхронизировать профиль и историю работ</CheckBox>
 <CheckBox Name='shots' Margin='0,0,0,6' Foreground='White'>Отправлять снимки, включая чат</CheckBox>
-<TextBlock TextWrapping='Wrap' Foreground='#B3CCD7' Margin='0,0,0,16'>Данные видны другим владельцам. Если отключить только снимки, следующая синхронизация удалит их с сайта. Общие цены обновляются отдельно.</TextBlock>
+<TextBlock TextWrapping='Wrap' Foreground='{DynamicResource HudHint}' Margin='0,0,0,16'>Данные видны другим владельцам. Если отключить только снимки, следующая синхронизация удалит их с сайта. Общие цены обновляются отдельно.</TextBlock>
 <Expander Header='Горячие клавиши · Ctrl + Shift' Foreground='White' Margin='0,0,0,12'><StackPanel Name='bindings'/></Expander>
 <Button Name='ok' IsDefault='True'>Сохранить</Button>
-<Button Name='update' Margin='0,12,0,0' Background='#254556' Foreground='White'/>
-<Button Name='clear' Margin='0,6,0,0' Background='#254556' Foreground='#FFBDBD'>Очистить историю рыбалки…</Button>
+<Button Name='update' Margin='0,12,0,0' Background='{DynamicResource HudAction}' Foreground='White'/>
+<Button Name='clear' Margin='0,6,0,0' Background='{DynamicResource HudAction}' Foreground='#FFBDBD'>Очистить историю рыбалки…</Button>
 </StackPanel></ScrollViewer>",445,false);
   Get<ScrollViewer>(w,"scroll").MaxHeight=Math.Max(200,SystemParameters.WorkArea.Height-80);
+  var picker=Get<ComboBox>(w,"themeChoice");
+  picker.ItemsSource=ThemeNames;
+  picker.SelectedIndex=theme;
+  int savedTheme=theme;
+  picker.SelectionChanged+=delegate{if(picker.SelectedIndex>=0)PreviewTheme(picker.SelectedIndex);};
+  w.Closed+=delegate{PreviewTheme(savedTheme);};
   var choices=new ComboBox[keys.Length];
   var labels=new[]{"Записать улов","Журнал рыбалки","Скрыть / показать","Выход","История рейсов","Таблица машин"};
   for(int i=0;i<keys.Length;i++){
@@ -123,6 +131,7 @@ partial class Fish {
     }
     BindKeys(choices.Select(b=>int.Parse(b.SelectedItem.ToString().Substring(1))).ToArray(),true);
     StoreProfile(name,id);
+    WriteTheme(theme);savedTheme=theme;
     seenId="";seenCount=0;nextId=DateTime.MinValue;
     if(ready){
      bool stop=enabled&&sync.IsChecked!=true;

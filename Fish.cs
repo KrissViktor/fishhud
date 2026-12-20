@@ -81,15 +81,15 @@ partial class Fish {
   return card;
  }
  static Window Layer(string body,int width,bool passive){
-  var w=(Window)XamlReader.Parse(@"<Window xmlns='http://schemas.microsoft.com/winfx/2006/xaml/presentation' WindowStyle='None' AllowsTransparency='True' Background='Transparent' Topmost='True' ShowInTaskbar='False' ResizeMode='NoResize' SizeToContent='Height' FontFamily='Segoe UI' FontSize='14' Foreground='#F4FAFF'>
+  var w=(Window)XamlReader.Parse(@"<Window xmlns='http://schemas.microsoft.com/winfx/2006/xaml/presentation' WindowStyle='None' AllowsTransparency='True' Background='Transparent' Topmost='True' ShowInTaskbar='False' ResizeMode='NoResize' SizeToContent='Height' FontFamily='Segoe UI' FontSize='14' Foreground='{DynamicResource HudText}'>
 <Window.Resources>
-<Style TargetType='Button'><Setter Property='Background' Value='#88EAD6'/><Setter Property='Foreground' Value='#10252B'/><Setter Property='BorderThickness' Value='0'/><Setter Property='Padding' Value='12,7'/><Setter Property='FontWeight' Value='SemiBold'/></Style>
+<Style TargetType='Button'><Setter Property='Background' Value='{DynamicResource HudButtonFill}'/><Setter Property='Foreground' Value='{DynamicResource HudButtonText}'/><Setter Property='BorderThickness' Value='0'/><Setter Property='Padding' Value='12,7'/><Setter Property='FontWeight' Value='SemiBold'/></Style>
 <Style TargetType='TextBox'><Setter Property='Padding' Value='6'/></Style>
 </Window.Resources>
-<Border CornerRadius='19' BorderBrush='#537C9AA5' BorderThickness='1' Padding='20,16'>
-<Border.Background><LinearGradientBrush StartPoint='0,0' EndPoint='1,1'><GradientStop Color='#F215303A' Offset='0'/><GradientStop Color='#F309111F' Offset='1'/></LinearGradientBrush></Border.Background>
+<Border CornerRadius='19' BorderBrush='{DynamicResource HudEdge}' BorderThickness='1' Padding='20,16'>
+
 <StackPanel>"+body+"</StackPanel></Border></Window>");
-  if(passive)((Border)w.Content).Background.Opacity=.95;
+  StyleWindow(w,passive);
   w.Width=width;
   w.ShowActivated=!passive;
   if(passive)w.SourceInitialized+=delegate{
@@ -203,24 +203,24 @@ partial class Fish {
  }
  static void Init(){
   hud=Card(@"<Grid Name='heading'><Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width='Auto'/></Grid.ColumnDefinitions>
-<Path HorizontalAlignment='Left' VerticalAlignment='Center' Stroke='#71EAD1' StrokeThickness='2' StrokeLineJoin='Round' Data='M1,3 L9,8 Q20,-5 32,8 Q20,21 9,8 L1,13 Z M24,7 L24,9'/>
-<Viewbox StretchDirection='DownOnly' HorizontalAlignment='Left' Margin='41,0,8,0'><StackPanel Orientation='Horizontal'><TextBlock FontWeight='Bold' FontSize='13'>РЫБАЛКА</TextBlock><TextBlock Name='version' Margin='6,0,0,0' VerticalAlignment='Center' FontSize='11' Foreground='#B3B7D4DC'/></StackPanel></Viewbox>
-<TextBlock Name='clock' Grid.Column='1' HorizontalAlignment='Right' FontFamily='Consolas' FontSize='17' Foreground='#85EFD6'/></Grid>
-<TextBlock Name='auto' Foreground='#85EFD6' FontSize='12' Margin='0,8,0,0'>Ожидание игры</TextBlock>
-<TextBlock Name='driveCountdown' Foreground='#85EFD6' FontSize='12' Visibility='Collapsed'/>
-<TextBlock Name='state' Margin='0,15,0,1' Foreground='#ACC4D1'/>
-<Viewbox StretchDirection='DownOnly' HorizontalAlignment='Left'><TextBlock Name='sum' FontSize='31' FontWeight='SemiBold' Foreground='#87F0D4'/></Viewbox>
+<Path HorizontalAlignment='Left' VerticalAlignment='Center' Stroke='{DynamicResource HudIcon}' StrokeThickness='2' StrokeLineJoin='Round' Data='M1,3 L9,8 Q20,-5 32,8 Q20,21 9,8 L1,13 Z M24,7 L24,9'/>
+<Viewbox StretchDirection='DownOnly' HorizontalAlignment='Left' Margin='41,0,8,0'><StackPanel Orientation='Horizontal'><TextBlock FontWeight='Bold' FontSize='13'>РЫБАЛКА</TextBlock><TextBlock Name='version' Margin='6,0,0,0' VerticalAlignment='Center' FontSize='11' Foreground='{DynamicResource HudVersion}'/></StackPanel></Viewbox>
+<TextBlock Name='clock' Grid.Column='1' HorizontalAlignment='Right' FontFamily='Consolas' FontSize='17' Foreground='{DynamicResource HudAccent}'/></Grid>
+<TextBlock Name='auto' Foreground='{DynamicResource HudAccent}' FontSize='12' Margin='0,8,0,0'>Ожидание игры</TextBlock>
+<TextBlock Name='driveCountdown' Foreground='{DynamicResource HudAccent}' FontSize='12' Visibility='Collapsed'/>
+<TextBlock Name='state' Margin='0,15,0,1' Foreground='{DynamicResource HudCaption}'/>
+<Viewbox StretchDirection='DownOnly' HorizontalAlignment='Left'><TextBlock Name='sum' FontSize='31' FontWeight='SemiBold' Foreground='{DynamicResource HudAmount}'/></Viewbox>
 <Grid Margin='0,9,0,12'><TextBlock Name='count' FontWeight='SemiBold'/><TextBlock Name='weight' HorizontalAlignment='Right'/></Grid>
-<TextBlock Name='paid' Foreground='#BAD1DB'/><TextBlock Name='supplies' Margin='0,7,0,0' FontSize='12' TextWrapping='Wrap'/>
-<Border Height='1' Background='#354C5E' Margin='0,13'/>
+<TextBlock Name='paid' Foreground='{DynamicResource HudSecondary}'/><TextBlock Name='supplies' Margin='0,7,0,0' FontSize='12' TextWrapping='Wrap'/>
+<Border Height='1' Background='{DynamicResource HudDivider}' Margin='0,13'/>
 <Grid Name='keys' TextElement.FontSize='12'>
 <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width='Auto'/></Grid.ColumnDefinitions>
 <Grid.RowDefinitions><RowDefinition Height='Auto'/><RowDefinition Height='Auto'/></Grid.RowDefinitions>
-<TextBlock>Записать улов</TextBlock><TextBlock Grid.Column='1' Foreground='#A9C6D4' Name='entryKey'/>
-<TextBlock Grid.Row='1' Margin='0,5,0,0'>Журнал</TextBlock><TextBlock Grid.Row='1' Grid.Column='1' Margin='0,5,0,0' Foreground='#A9C6D4' Name='journalKey'/>
+<TextBlock>Записать улов</TextBlock><TextBlock Grid.Column='1' Foreground='{DynamicResource HudShortcut}' Name='entryKey'/>
+<TextBlock Grid.Row='1' Margin='0,5,0,0'>Журнал</TextBlock><TextBlock Grid.Row='1' Grid.Column='1' Margin='0,5,0,0' Foreground='{DynamicResource HudShortcut}' Name='journalKey'/>
 </Grid>");
   Get<TextBlock>(hud,"version").Text=VersionLabel;
-  toast=Layer("<TextBlock Name='info' TextAlignment='Center' Foreground='#88F1D9' FontWeight='SemiBold' FontSize='18' TextWrapping='Wrap'/>",HudWidth,true);
+  toast=Layer("<TextBlock Name='info' TextAlignment='Center' Foreground='{DynamicResource HudToast}' FontWeight='SemiBold' FontSize='18' TextWrapping='Wrap'/>",HudWidth,true);
   Refresh();
  }
 
@@ -271,7 +271,7 @@ partial class Fish {
 <TextBlock>Тип улова</TextBlock><TextBox Name='kind' Margin='0,4,0,10'/>
 <TextBlock>Вес, г</TextBlock><TextBox Name='grams' Margin='0,4,0,10'/>
 <TextBlock>Цена за грамм, $</TextBlock><TextBox Name='rate' Margin='0,4,0,10'/>
-<TextBlock Name='preview' Foreground='#88EAD6' FontSize='20' Margin='0,4,0,14'/>
+<TextBlock Name='preview' Foreground='{DynamicResource HudButtonFill}' FontSize='20' Margin='0,4,0,14'/>
 <Button Name='ok' IsDefault='True'>Записать со снимком</Button>
 <TextBlock Margin='0,10,0,0' HorizontalAlignment='Center'>Esc   Отмена</TextBlock>",340,false);
   var fish=Get<ComboBox>(w,"fish");
@@ -322,8 +322,8 @@ partial class Fish {
  static Window History(){
   var w=Layer(@"<StackPanel Name='listView'><Grid><TextBlock FontSize='23' FontWeight='SemiBold'>Журнал рыбалки</TextBlock><Button Name='exit' HorizontalAlignment='Right'>Закрыть   Esc</Button></Grid>
 <ScrollViewer Name='scroll' VerticalScrollBarVisibility='Auto' Margin='0,14,0,0'>
-<StackPanel Name='sessions'><DataGrid Name='rows' Height='260' AutoGenerateColumns='False' IsReadOnly='True' SelectionMode='Extended' HeadersVisibility='Column' Background='#132434' RowBackground='#192E3D' AlternatingRowBackground='#203848' Foreground='White' GridLinesVisibility='None' RowHeight='32' BorderThickness='0'>
-<DataGrid.ColumnHeaderStyle><Style TargetType='DataGridColumnHeader'><Setter Property='Background' Value='#304959'/><Setter Property='Padding' Value='0,6'/><Setter Property='Foreground' Value='White'/></Style></DataGrid.ColumnHeaderStyle>
+<StackPanel Name='sessions'><DataGrid Name='rows' Height='260' AutoGenerateColumns='False' IsReadOnly='True' SelectionMode='Extended' HeadersVisibility='Column' Background='{DynamicResource HudCanvas}' RowBackground='{DynamicResource HudRow}' AlternatingRowBackground='{DynamicResource HudStripe}' Foreground='White' GridLinesVisibility='None' RowHeight='32' BorderThickness='0'>
+<DataGrid.ColumnHeaderStyle><Style TargetType='DataGridColumnHeader'><Setter Property='Background' Value='{DynamicResource HudHeader}'/><Setter Property='Padding' Value='0,6'/><Setter Property='Foreground' Value='White'/></Style></DataGrid.ColumnHeaderStyle>
 <DataGrid.Columns>
 <DataGridTextColumn Header='Время' Binding='{Binding Time}' Width='88'/>
 <DataGridTextColumn Header='Рыба' Binding='{Binding Name}' Width='*'/>
@@ -337,7 +337,7 @@ partial class Fish {
 <Button Name='shot'>Снимок</Button><Button Name='species' Margin='8,0'>Этот вид</Button><Button Name='all'>Все непроданные</Button><TextBlock Name='selected' Width='184' Margin='16,6,0,0'>Выделено: 0</TextBlock><TextBox Name='amount' Width='108'/><Button Name='save' Margin='10,0,0,0'>Сохранить</Button></StackPanel>
 <DockPanel Margin='0,10,0,0'><Button DockPanel.Dock='Right' Name='removeFish' Background='#FFB7B7' IsEnabled='False'>Удалить запись</Button>
 <CheckBox Name='releaseFish' Foreground='White' VerticalAlignment='Center' IsEnabled='False'>Отпущен</CheckBox>
-<TextBlock Margin='20,0,0,0' Foreground='#BAD1DB' VerticalAlignment='Center'>≈ оценка вместо суммы продажи · Отпущенные рыбы не входят в итог</TextBlock></DockPanel></StackPanel>
+<TextBlock Margin='20,0,0,0' Foreground='{DynamicResource HudSecondary}' VerticalAlignment='Center'>≈ оценка вместо суммы продажи · Отпущенные рыбы не входят в итог</TextBlock></DockPanel></StackPanel>
 <StackPanel Name='viewer' Visibility='Collapsed'>
 <Grid Margin='0,0,0,10'><TextBlock Name='caption' FontSize='18' VerticalAlignment='Center'/><Button Name='back' HorizontalAlignment='Right'>Назад   Esc</Button></Grid>
 <Image Name='pic' Stretch='Uniform'/>
@@ -422,10 +422,10 @@ partial class Fish {
   Get<Button>(w,"shot").IsEnabled=Get<Button>(w,"save").IsEnabled=amount.IsEnabled=false;
   foreach(var session in trips.AsEnumerable().Reverse()){
    var header=new Button{Content=makeGrid(new string[8]),Tag=session,Margin=new Thickness(0,2,0,2),Padding=new Thickness(10,11,0,11),HorizontalContentAlignment=HorizontalAlignment.Left};
-   header.Background=new System.Windows.Media.SolidColorBrush(System.Windows.Media.Color.FromRgb(29,55,66));
+   header.Background=ThemeBrush("Session");
    header.MouseEnter+=delegate{header.Foreground=System.Windows.Media.Brushes.Black;};
-   header.MouseLeave+=delegate{header.Foreground=System.Windows.Media.Brushes.Aquamarine;};
-   header.Foreground=System.Windows.Media.Brushes.Aquamarine;
+   header.MouseLeave+=delegate{header.Foreground=ThemeBrush("Link");};
+   header.Foreground=ThemeBrush("Link");
    headers.Add(session,header);sessions.Children.Add(header);
    header.Click+=delegate{
     rows.ItemsSource=null;
@@ -724,6 +724,7 @@ partial class Fish {
       folder=Path.Combine(Path.GetTempPath(),Guid.NewGuid().ToString("N"));
       Directory.CreateDirectory(folder);
       try{
+       TestThemes();
        Overlay.TestStatus();
        mode=0;lastMeter=DateTime.UtcNow.AddSeconds(-3);firstMeter=lastMeter.AddSeconds(-58);
        var started=firstMeter;
@@ -752,7 +753,7 @@ partial class Fish {
      using(var s=File.OpenRead(file)){var c=(Catch)xml.Deserialize(s);c.Shot=Path.ChangeExtension(file,"jpg");all.Add(c);}
     foreach(var c in all.OrderBy(x=>x.At))Add(c);
     LoadProfile();RebuildProfile();
-    Init();hud.Show();Refresh();driver=new Overlay();driver.LoadData();
+    theme=ReadTheme();Init();hud.Show();Refresh();driver=new Overlay();driver.LoadData();
     int initial=0;if(File.Exists(ModePath))int.TryParse(File.ReadAllText(ModePath),out initial);
     Switch(initial>=0&&initial<=2?initial:0);
     app.Exit+=delegate{driver.Dispose();};

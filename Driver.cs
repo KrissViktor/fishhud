@@ -55,28 +55,28 @@ partial class Overlay : IDisposable {
  internal void Show(){PrepareCard().Show();}
  internal System.Windows.Window PrepareCard(){
   if(card==null)card=Fish.Card(@"<StackPanel Orientation='Horizontal'>
-<Path Name='icon' Width='32' Height='23' Stroke='#71EAD1' StrokeThickness='2' StrokeLineJoin='Round'/>
+<Path Name='icon' Width='32' Height='23' Stroke='{DynamicResource HudIcon}' StrokeThickness='2' StrokeLineJoin='Round'/>
 <TextBlock Name='modeName' Margin='9,0,0,0' VerticalAlignment='Center' FontWeight='Bold' FontSize='13'/>
-<TextBlock Name='version' Margin='6,0,0,0' VerticalAlignment='Center' FontSize='11' Foreground='#B3B7D4DC'/>
+<TextBlock Name='version' Margin='6,0,0,0' VerticalAlignment='Center' FontSize='11' Foreground='{DynamicResource HudVersion}'/>
 </StackPanel>
-<TextBlock Name='status' TextWrapping='Wrap' Foreground='#85EFD6' FontSize='12' Margin='0,8,0,0'/>
-<TextBlock Margin='0,15,0,1' Foreground='#ACC4D1'>Топливо</TextBlock>
+<TextBlock Name='status' TextWrapping='Wrap' Foreground='{DynamicResource HudAccent}' FontSize='12' Margin='0,8,0,0'/>
+<TextBlock Margin='0,15,0,1' Foreground='{DynamicResource HudCaption}'>Топливо</TextBlock>
 <Grid><Grid.ColumnDefinitions><ColumnDefinition Width='3*'/><ColumnDefinition Width='2*'/></Grid.ColumnDefinitions>
-<Viewbox StretchDirection='DownOnly' HorizontalAlignment='Left'><TextBlock Name='tank' FontSize='29' Foreground='#87F0D4' FontWeight='SemiBold'/></Viewbox>
+<Viewbox StretchDirection='DownOnly' HorizontalAlignment='Left'><TextBlock Name='tank' FontSize='29' Foreground='{DynamicResource HudAmount}' FontWeight='SemiBold'/></Viewbox>
 <TextBlock Grid.Column='1' Name='odo' HorizontalAlignment='Right' VerticalAlignment='Center' TextWrapping='Wrap'/></Grid>
 <TextBlock Name='rates' TextWrapping='Wrap' FontWeight='SemiBold' Margin='0,9,0,5'/>
-<TextBlock Name='distance' TextWrapping='Wrap' Foreground='#BAD1DB'/>
+<TextBlock Name='distance' TextWrapping='Wrap' Foreground='{DynamicResource HudSecondary}'/>
 <StackPanel Name='tripBlock'>
-<Border Height='1' Background='#354C5E' Margin='0,13'/>
-<TextBlock Foreground='#ACC4D1'>Доход за рейсы</TextBlock>
-<Viewbox StretchDirection='DownOnly' HorizontalAlignment='Left'><TextBlock Name='pay' FontSize='29' Foreground='#87F0D4' FontWeight='SemiBold'/></Viewbox>
+<Border Height='1' Background='{DynamicResource HudDivider}' Margin='0,13'/>
+<TextBlock Foreground='{DynamicResource HudCaption}'>Доход за рейсы</TextBlock>
+<Viewbox StretchDirection='DownOnly' HorizontalAlignment='Left'><TextBlock Name='pay' FontSize='29' Foreground='{DynamicResource HudAmount}' FontWeight='SemiBold'/></Viewbox>
 <TextBlock Name='trips' TextWrapping='Wrap' FontWeight='SemiBold' Margin='0,6,0,4'/>
-<TextBlock Name='xp' TextWrapping='Wrap' Foreground='#BAD1DB'/>
+<TextBlock Name='xp' TextWrapping='Wrap' Foreground='{DynamicResource HudSecondary}'/>
 <TextBlock Name='details' TextWrapping='Wrap' FontSize='12' Margin='0,5,0,0'/></StackPanel>
 <TextBlock Name='stock' TextWrapping='Wrap' FontSize='12' Margin='0,10,0,0'/>
 <TextBlock Name='rewardLabel' FontSize='12'/>
-<Border Height='1' Background='#354C5E' Margin='0,13'/>
-<Grid TextElement.FontSize='12'><TextBlock>Скрыть</TextBlock><TextBlock Name='hideKey' HorizontalAlignment='Right' Foreground='#A9C6D4'/></Grid>");
+<Border Height='1' Background='{DynamicResource HudDivider}' Margin='0,13'/>
+<Grid TextElement.FontSize='12'><TextBlock>Скрыть</TextBlock><TextBlock Name='hideKey' HorizontalAlignment='Right' Foreground='{DynamicResource HudShortcut}'/></Grid>");
   Render();
   return card;
  }
@@ -179,7 +179,7 @@ partial class Fish {
   else if(closedAt==DateTime.MinValue)closedAt=now;
   if(!waiting&&driver.session==0&&!requested&&current==null&&(now-lastMeter).TotalSeconds>8&&
    ((now-lastAction).TotalMinutes>=15||(mode==0&&closedAt!=DateTime.MinValue&&(now-closedAt).TotalMinutes>=4&&(now-lastAction).TotalMinutes>=4))){
-   if(idle==null)idle=Card(@"<TextBlock Name='idleTitle' Foreground='#88EAD6' FontWeight='Bold'/><TextBlock Name='idleInfo' Margin='0,6,0,0' FontSize='12'/>");
+   if(idle==null)idle=Card(@"<TextBlock Name='idleTitle' Foreground='{DynamicResource HudButtonFill}' FontWeight='Bold'/><TextBlock Name='idleInfo' Margin='0,6,0,0' FontSize='12'/>");
    waiting=true;ApplyVisibility();
   }
   if(waiting){

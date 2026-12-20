@@ -247,7 +247,7 @@ partial class Overlay {
  foreach(var group in trips.GroupBy(t=>t.session).OrderByDescending(x=>x.Key)){
  bool open=expanded.Contains(group.Key);
  var row=grid.Rows[grid.Rows.Add(open?"−":"+",Stamp(group.First()),group.Count(),group.Sum(t=>t.km),group.Sum(t=>t.xp),group.Sum(t=>t.skill),"$ "+group.Sum(t=>t.pay).ToString("N0"),Elapsed(group),session==group.Key?"Текущая":"Завершена")];
- row.Tag=group.Key;row.DefaultCellStyle.BackColor=Color.FromArgb(43,82,92);
+ row.Tag=group.Key;row.DefaultCellStyle.BackColor=Fish.TableColor("Session",Color.FromArgb(43,82,92));
  if(open){int n=0;foreach(var t in group)grid.Rows[grid.Rows.Add("",Stamp(t),"№ "+(++n),t.km,t.xp,t.skill,"$ "+t.pay.ToString("N0"),Elapsed(new[]{t}),"Открыть снимок")].Tag=t;}
  }};
  grid.CellClick+=delegate(object sender,DataGridViewCellEventArgs e){
