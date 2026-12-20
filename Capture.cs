@@ -21,6 +21,7 @@ partial class Fish {
  static IntPtr target;
  static int targetPid;
  static WindowStream stream;
+ static DateTime lastFrame;
  static bool GameProcess(string process){
   return Regex.IsMatch(process,@"^(GTA5(_Enhanced|_Legacy)?|GTA V|Majestic( Multiplayer)?|ragemp(_v)?|altv)$",RegexOptions.IgnoreCase);
  }
@@ -60,9 +61,15 @@ partial class Fish {
   try{
    if(stream==null||stream.Handle!=h||stream.Pid!=pid){
     EndCapture();
-    stream=new WindowStream(h,pid);
+    stream=new WindowStream(h,pid);lastFrame=DateTime.UtcNow;
    }
-   return stream.Read();
+   var frame=stream.Read();
+   if(frame!=null)lastFrame=DateTime.UtcNow;
+   else if(!IsIconic(h)&&(DateTime.UtcNow-lastFrame).TotalSeconds>10){
+    RoadTrace("Перезапуск захвата окна");
+    EndCapture();
+   }
+   return frame;
   }catch{EndCapture();throw;}
  }
  [ComImport,Guid("3628E81B-3CAC-4C60-B7F4-23CE0E0C3356"),InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]

@@ -291,20 +291,33 @@ partial class Fish {
   crop.Offset(-bounds.Left,-bounds.Top);
   return screen.Clone(crop,PixelFormat.Format32bppArgb);
  }
+ static readonly System.Collections.Generic.Queue<string> trace=new System.Collections.Generic.Queue<string>();
+ static string lastTrace;
+ static DateTime nextTrace;
+ internal static void RoadTrace(string text){
+  lock(trace){
+   var now=DateTime.Now;
+   if(lastTrace==text&&now<nextTrace)return;
+   lastTrace=text;nextTrace=now.AddSeconds(5);
+   if(trace.Count>=80)trace.Dequeue();
+   trace.Enqueue(now.ToString("HH:mm:ss")+"  "+text);
+  }
+ }
  static bool busy;
  static Catch current;
  static int missing;
  static async void Scan(object sender,EventArgs e){
   if(clearing||busy||panel!=null)return;
   busy=true;
+  Action roadUpdate=null;
   try{
    var window=FindGame();
    bool active=window!=IntPtr.Zero;
 
    if(!active||missing>0||current!=null||Get<System.Windows.Controls.TextBlock>(hud,"auto").Text=="Ожидание игры")Get<System.Windows.Controls.TextBlock>(hud,"auto").Text=active?"●  Автозапись включена":"Ожидание игры";
-   if(!active){EndCapture();marketLayer.Hide();return;}
+   if(!active){RoadTrace("Окно игры не найдено");EndCapture();marketLayer.Hide();return;}
    if(!OcrEngine.IsLanguageSupported(new Language("ru-RU"))){
-    Get<System.Windows.Controls.TextBlock>(hud,"auto").Text="Нет русского OCR Windows";
+    RoadTrace("Нет русского OCR Windows");Get<System.Windows.Controls.TextBlock>(hud,"auto").Text="Нет русского OCR Windows";
     return;
    }
    bool received=false;
@@ -314,29 +327,29 @@ partial class Fish {
    bool checkNumber=staticId==""&&at>=nextId;
 
    var previous=current;
-   Action roadUpdate=null;
+
    bool? detectedPhone=null;
    System.Collections.Generic.Dictionary<string,decimal> found=null;
    if(requested)cacheKey=null;
    if(requested)Get<System.Windows.Controls.TextBlock>(hud,"auto").Text="Откройте лавку продажи";
    var c=await System.Threading.Tasks.Task.Run(delegate{
     using(var b=Capture(window)){
-     if(b==null)return previous;
+     if(b==null){RoadTrace("Нет нового кадра");return previous;}
      received=true;
      detectedPhone=Overlay.HasPhone(b);
-     if(detectedPhone.Value)return previous;
+     if(detectedPhone.Value){RoadTrace("Обнаружен телефон");return previous;}
+
+     bool dark;
+     roadUpdate=driver.CheckDelivery(b,out dark);
+     if(roadUpdate!=null)return previous;
+     if(mode!=0||waiting)roadUpdate=driver.CheckRoad(b,dark);
      if(checkNumber)number=ReadNumber(b);
      found=Market(b,false);
-     bool dark=false;
-     if(found==null){
-      roadUpdate=driver.CheckDelivery(b,out dark);
-      if(roadUpdate!=null)return previous;
-     }
      r=Locate(b);
-     if(r.IsEmpty){if(found==null)roadUpdate=driver.CheckRoad(b,dark);return previous;}
-     if(previous!=null){if(dark&&found==null)roadUpdate=driver.CheckRoad(b,true);return previous;}
+     if(r.IsEmpty){if(roadUpdate==null&&found==null)roadUpdate=driver.CheckRoad(b,dark);return previous;}
+     if(previous!=null){if(roadUpdate==null&&found==null)roadUpdate=driver.CheckRoad(b,dark);return previous;}
      var item=ParseCard(b,r);
-     if(item==null&&found==null)roadUpdate=driver.CheckRoad(b,dark);
+     if(roadUpdate==null&&item==null&&found==null)roadUpdate=driver.CheckRoad(b,dark);
      if(item!=null){
       item.At=at;item.Shot=Path.Combine(folder,Guid.NewGuid()+".jpg");
       SaveShot(b,r,item.Shot);
@@ -349,7 +362,7 @@ partial class Fish {
    if(Get<System.Windows.Controls.TextBlock>(hud,"auto").Text=="Ожидание кадра игры")Get<System.Windows.Controls.TextBlock>(hud,"auto").Text="●  Автозапись включена";
    if(detectedPhone.HasValue)Phone(detectedPhone.Value);
    if(phoneOpen)return;
-   if(roadUpdate!=null)roadUpdate();
+   if(roadUpdate!=null){var update=roadUpdate;roadUpdate=null;update();}
    if(checkNumber)nextId=at.AddSeconds(5);
    ConfirmNumber(number);
    ShowMarketMarks();
@@ -362,6 +375,8 @@ partial class Fish {
    if(c==null){Get<System.Windows.Controls.TextBlock>(hud,"auto").Text="Не прочитано · "+Shortcut(0);return;}
    if(current==null){Switch(0);current=c;Add(c);RebuildProfile();Refresh();Get<System.Windows.Controls.TextBlock>(hud,"auto").Text="●  Автозапись включена";}
   }catch(Exception ex){
+   if(roadUpdate!=null)try{roadUpdate();}catch(Exception roadError){RoadTrace("Транспорт "+roadError.GetType().Name);}
+   RoadTrace("Ошибка "+ex.GetType().Name+" "+ex.HResult);
    Get<System.Windows.Controls.TextBlock>(hud,"auto").Text=engine==null?"Проверьте русский OCR Windows":"Ошибка записи · "+Shortcut(0);
    System.Diagnostics.Debug.WriteLine(ex);
   }finally{busy=false;}

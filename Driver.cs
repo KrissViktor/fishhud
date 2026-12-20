@@ -98,14 +98,43 @@ partial class Overlay : IDisposable {
    }
   return hash;
  }
+ // Find the solid strip above the rating banner, then the top of the card.
+ static Bitmap FindReceipt(Bitmap frame){
+  int w=frame.Width,h=frame.Height,mid=w/2;
+  Func<int,int,bool> dark=(x,y)=>{
+   var c=frame.GetPixel(x,y);
+   return Math.Abs(c.R-17)<6&&Math.Abs(c.G-17)<6&&Math.Abs(c.B-17)<6;
+  };
+  if(w<h/2)return null;
+  for(int row=44;row<=48;row++){
+   int y=h*row/100;
+   if(!dark(mid,y)||!dark(mid-h/6,y)||!dark(mid+h/6,y))continue;
+   int l=mid,r=mid;
+   while(l>0&&dark(l-1,y))l--;
+   while(r<w&&dark(r,y))r++;
+   int width=r-l;
+   if(width<h*.37||width>h*.51||Math.Abs(l+r-w)>h*.03)continue;
+   int top=y;
+   while(top>0&&dark(l+width/25,top-1)&&dark(r-width/25,top-1))top--;
+   if(top<h*.18||top>h*.32)continue;
+   float unit=width/960f;
+   var result=new Bitmap(960,1180);
+   using(var g=Graphics.FromImage(result))
+    g.DrawImage(frame,new Rectangle(0,0,960,1180),new RectangleF(l,top-14.615f*unit,width,1180*unit),GraphicsUnit.Pixel);
+   return result;
+  }
+  return null;
+ }
  internal Action CheckDelivery(Bitmap frame,out bool dark){
   using(var edge=RegionOf(frame,new Rectangle(1455,710,6,320))){
    int hits=0;
    for(int y=0;y<320;y+=8){var c=edge.GetPixel(2,y);if(Math.Abs(c.G-17)<7&&Math.Abs(c.R-17)<7&&Math.Abs(c.B-17)<7)hits++;}
    dark=hits>=36;
   }
-  if(dark){
-   var panel=RegionOf(frame,new Rectangle(1440,490,960,1180));
+  for(int attempt=dark?0:1;attempt<2;attempt++){
+   var panel=attempt==0?RegionOf(frame,new Rectangle(1440,490,960,1180)):FindReceipt(frame);
+   if(panel==null)break;
+   dark=true;
    try{
     int key=ReceiptKey(panel);
     if(latched&&savedReceipt==key){
@@ -114,9 +143,11 @@ partial class Overlay : IDisposable {
     }
     string data;
     using(var crop=panel.Clone(new Rectangle(0,60,960,825),panel.PixelFormat))data=Receipt(crop);
-    if(data!=""){
+    Fish.RoadTrace("отчёт "+(attempt==0?"обычный":"по границам")+" · "+(data==""?"не прочитан":data));
+    if(data!=""&&Trip.Parse(data)!=null){
      int duration=Duration(panel);
-     var gauges=Measure(frame);
+     Action gauges=null;
+     try{gauges=Measure(frame);}catch(Exception e){Fish.RoadTrace("приборы "+e.GetType().Name);}
      return delegate{using(panel){absent=0;SaveReceipt(panel,data,duration,key);}if(gauges!=null)gauges();};
     }
    }catch{panel.Dispose();throw;}
@@ -225,6 +256,11 @@ partial class Fish {
   ApplyVisibility();
  }
  static void SetupModes(ContextMenuStrip menu,ToolStripMenuItem modes,ToolStripMenuItem logs,ToolStripMenuItem actions){
+  logs.DropDownItems.Add("Диагностика транспорта",null,delegate{
+   string text;
+   lock(trace)text=string.Join(Environment.NewLine,trace.Reverse().Take(14));
+   System.Windows.MessageBox.Show(driver.DriveDiagnostic()+(text==""?"Ожидание первого кадра":text),"FishHUD "+VersionLabel+" · Диагностика транспорта");
+  });
   var items=new ToolStripMenuItem[3];
   for(int i=0;i<3;i++){
    int target=i;

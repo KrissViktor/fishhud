@@ -302,17 +302,20 @@ return Regex.Replace(Recognize(z),@"\s","");}}
   using(var a=b.Clone(new Rectangle(3400,1800,340,270),b.PixelFormat))
   using(var panel=b.Clone(new Rectangle(810,650,640,200),b.PixelFormat)){
    bool dial=DialVisible(b,a);
-   var v=dial?Meter(a):ClassicMeter(b)??Meter(a);
-   if(v!=null)v.plate=Plate(b);
-   var bag=Inspect(b);
-   int level,seconds;
-   bool pass=PassData(panel,out level,out seconds);
+   var v=dial?(Meter(a)??ClassicMeter(b)):(ClassicMeter(b)??Meter(a));
+   Fish.RoadTrace(frame.Width+"×"+frame.Height+" · "+(v==null?"приборы не прочитаны":v.litres+"/"+v.capacity+" л · "+v.odo+" км"));
+   if(v!=null)try{v.plate=Plate(b);}catch(Exception e){Fish.RoadTrace("Номер авто "+e.GetType().Name);}
+   Stock bag=null;
+   int level=0,seconds=0;
+   bool pass=false;
+   try{bag=Inspect(b);pass=PassData(panel,out level,out seconds);}
+   catch(Exception e){Fish.RoadTrace("Инвентарь/F2 "+e.GetType().Name);}
    return delegate{
     Fish.ObserveMeter(dial||v!=null);if(Fish.RecordingDrive)RecordDrive(v,now);
     if(bag!=null){ObserveFood(bag.food);supplies=bag;inventoryTime=DateTime.Now.ToString("HH:mm");}
     if(pass){rewardEnd=DateTime.UtcNow.AddSeconds(seconds);reward=level>0?"Ур. "+level:"Награда";}
+    if(Fish.RecordingDrive){Invalidate();if(v!=null)SaveGarage();}
     if(bag!=null||pass)SaveStatus();
-    if(Fish.RecordingDrive){SaveGarage();Invalidate();}
    };
   }
  }
@@ -344,6 +347,10 @@ return Regex.Replace(Recognize(z),@"\s","");}}
   return reward+" · F2   "+(left/60).ToString("00")+":"+(left%60).ToString("00");
  }}
  internal string Footer{get{return FoodText+"\n"+RewardText;}}
+ internal string DriveDiagnostic(){
+  return (car==null?driveStatus:string.Format("Учтено {0:F2} км · {1} л",car.km,car.used))+
+   Environment.NewLine+"В журнале рейсов: "+trips.Count+Environment.NewLine;
+ }
  void DrawDrive(){
   var c=car??(driveStatus=="Подтверждаю замер"?pending:null);
   Set("status",driveStatus);
