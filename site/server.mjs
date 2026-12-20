@@ -44,6 +44,14 @@ const day=86400000
 const purge=()=>sql('DELETE FROM price_log WHERE changed<=?').run(Date.now()-day)
 purge()
 setInterval(purge,60000).unref()
+// HUD uses baseline JPEG. A flat crop contains almost nothing but the
+// header and the minimum codes for each 16×16 block.
+function emptyIcon(img){
+ const i=img.indexOf(Buffer.from([0xff,0xc0]))
+ if(i<0||i+9>img.length)return false
+ const h=img.readUInt16BE(i+5),w=img.readUInt16BE(i+7)
+ return img.length<600+Math.ceil(w/16)*Math.ceil(h/16)*6
+}
 function exchange(owner,changes){
  if(!Array.isArray(changes)||changes.length>Object.keys(catalog).length)return null
  const names=new Set()
@@ -230,7 +238,9 @@ const server=createServer(async(req,res)=>{
  if(path==='/icon'){
   const img=Buffer.from(body.bytes,'base64')
   if(img.length>150000||img[0]!==255||img[1]!==216||!sql('SELECT name FROM prices WHERE name=?').get(body.name))return send(400)
-  sql('INSERT OR IGNORE INTO icons VALUES(?,?,?)').run(body.name,img,owner)
+  if(emptyIcon(img)||sql('SELECT 1 FROM icons WHERE jpeg=? AND name<>?').get(img,body.name))return send(400)
+  const existing=sql('SELECT jpeg FROM icons WHERE name=?').get(body.name)
+  if(!existing||emptyIcon(Buffer.from(existing.jpeg)))sql('INSERT OR REPLACE INTO icons VALUES(?,?,?)').run(body.name,img,owner)
   return send(200,{})
  }
  if(path==='/prices'){
