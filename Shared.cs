@@ -30,7 +30,8 @@ partial class Fish {
   var text=input.Trim();
   if(text=="")return "";
   var match=Regex.Match(text,@"^[#№]?\s*([0-9]{1,10})$");
-  return match.Success?match.Groups[1].Value:null;
+  var digits=match.Groups[1].Value.TrimStart('0');
+  return digits.Length==0?null:digits;
  }
  static Window Settings(){
   var w=Layer(@"<ScrollViewer Name='scroll' VerticalScrollBarVisibility='Auto'><StackPanel>
@@ -40,6 +41,8 @@ partial class Fish {
 <TextBlock Margin='0,0,0,6'>Статик персонажа</TextBlock><TextBox Name='player'/>
 <TextBlock Foreground='#B3CCD7' TextWrapping='Wrap' Margin='0,5,0,0'>Введите номер из правого верхнего угла игры или оставьте поле пустым для автоопределения.</TextBlock>
 <TextBlock Name='pricesInfo' Margin='0,10,0,16' TextWrapping='Wrap'/>
+<TextBlock>Код установки для выдачи ключа</TextBlock>
+<DockPanel Margin='0,5,0,10'><Button Name='copyDevice' DockPanel.Dock='Right' Padding='8,3'>Копировать</Button><TextBox Name='device' IsReadOnly='True'/></DockPanel>
 <TextBlock Name='siteInfo' TextWrapping='Wrap' Foreground='#88EAD6'/>
 <CheckBox Name='sync' Margin='0,10,0,6' Foreground='White'>Синхронизировать профиль и историю работ</CheckBox>
 <CheckBox Name='shots' Margin='0,0,0,6' Foreground='White'>Отправлять снимки, включая чат</CheckBox>
@@ -60,6 +63,11 @@ partial class Fish {
    box.SelectedItem="F"+keys[i];row.Children.Add(box);
    Get<StackPanel>(w,"bindings").Children.Add(row);
   }
+  Get<TextBox>(w,"device").Text=installation??"";
+  Get<Button>(w,"copyDevice").Click+=delegate{
+   try{System.Windows.Clipboard.SetText(installation);Get<Button>(w,"copyDevice").Content="Скопировано";}
+   catch{MessageBox.Show(w,"Выделите код и скопируйте вручную.");}
+  };
   bool ready=!string.IsNullOrEmpty(key);
   var sync=Get<CheckBox>(w,"sync");var shots=Get<CheckBox>(w,"shots");
   sync.IsEnabled=ready;sync.IsChecked=enabled;
@@ -91,6 +99,16 @@ partial class Fish {
    var name=field.Text.Trim();
    if(name!=""&&!Regex.IsMatch(name,@"^[\p{L}0-9_ .'-]{2,40}$")){MessageBox.Show(w,"Проверьте ник");return;}
    try{
+    if(ready&&id!=""&&id!=staticId){
+     var ok=Get<Button>(w,"ok");ok.IsEnabled=false;
+     try{await Task.Run(()=>Send("/check-static",new {staticId=id}));}
+     catch(System.Net.WebException ex){
+      var response=ex.Response as System.Net.HttpWebResponse;
+      MessageBox.Show(response!=null&&(int)response.StatusCode==409?"Статик занят или не совпадает с выданным ключом.":response!=null&&(int)response.StatusCode==403?"Для этого ПК нужен отдельный ключ.":"Не удалось проверить статик на сайте.");
+      return;
+     }finally{ok.IsEnabled=true;}
+     if(!w.IsVisible)return;
+    }
     BindKeys(choices.Select(b=>int.Parse(b.SelectedItem.ToString().Substring(1))).ToArray(),true);
     StoreProfile(name,id);
     seenId="";seenCount=0;nextId=DateTime.MinValue;

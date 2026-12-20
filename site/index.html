@@ -57,11 +57,16 @@ nav{gap:8px}#tabs button,#reset,input{padding:7px 9px}
 #board{grid-template-columns:1fr}#market{grid-template-columns:1fr 1fr}
 #market .line strong{min-width:0}#market b{font-size:18px}
 }
+#issue{display:grid;gap:16px;max-width:520px}
+#issue input,#issue select{width:100%;margin-top:5px}
+#issue label{min-width:0}
+#result{color:var(--accent)}
+#pages button[hidden]{display:none}
 </style>
 <main><header><b>Majestic <i>HUD</i></b><span id="status">Проверка доступа…</span></header>
 <section id="locked"><h1>Вход в Majestic HUD</h1><p>Запустите FishHUD и выберите в трее «Открыть сайт».</p></section>
 <section id="content" hidden>
-<nav id="pages" aria-label="Разделы"><button data-page="work">История</button><button data-page="ranking">Рейтинг</button><button data-page="prices">Рыбный рынок</button></nav>
+<nav id="pages" aria-label="Разделы"><button data-page="work">История</button><button data-page="ranking">Рейтинг</button><button data-page="prices">Рыбный рынок</button><button id="accessTab" data-page="access" hidden>Доступ</button></nav>
 <div id="work">
 <aside><h2>Игроки <small id="online"></small></h2>
 <input type="search" id="search" placeholder="Ник или статик" aria-label="Найти игрока">
@@ -73,6 +78,19 @@ nav{gap:8px}#tabs button,#reset,input{padding:7px 9px}
 <nav><label>Дата <input id="date" type="date"></label><button id="reset">Сбросить фильтры</button></nav>
 <div id="stats"></div><h2>История по дням</h2><div id="history"></div>
 </section></div>
+<section id="access" hidden>
+<h1>Доступ к оверлею</h1>
+<article><strong>Выдать ключ</strong>
+<p>Попросите игрока скопировать код установки из настроек FishHUD. Сверьте статик в игре перед выдачей ключа.</p>
+<form id="issue">
+<label>Статик игрока<br><input id="number" inputmode="numeric" placeholder="#123456" required></label>
+<label>Код установки<br><input id="installation" autocomplete="off" placeholder="Вставьте код с ПК игрока" required></label>
+<label>Действие<br><select id="kind"><option value="new">Новый игрок</option><option value="extra">Разрешить ещё один ПК</option><option value="replace">Заменить ключ этого ПК</option></select></label>
+<button class="active">Скачать site.txt</button>
+</form>
+<p id="result" role="status"></p>
+<small>Передайте файл лично игроку. Сохраните его как site.txt в %LOCALAPPDATA%\FishOver на этом ПК и перезапустите оверлей. При замене прежний ключ этого ПК перестанет работать.</small>
+</article></section>
 <section id="ranking" hidden><h1>Рейтинг по выручке</h1><div id="board"></div></section>
 <section id="prices" hidden><h1>Рыбный рынок</h1><h2>Цены за грамм</h2><div id="market"></div><h2>Изменения за сутки</h2><div id="changes"></div></section>
 </section>

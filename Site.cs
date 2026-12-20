@@ -1,3 +1,4 @@
+using System.Security.Cryptography;
 using System.Text.RegularExpressions;
 using System;
 using System.IO;
@@ -59,10 +60,24 @@ partial class Fish {
  static bool sending;
  static string Config {get{return Path.Combine(folder,"site.txt");}}
  static readonly JavaScriptSerializer json=new JavaScriptSerializer{MaxJsonLength=8000000};
+ static string deviceSecret,installation;
+ static string HexBytes(byte[] bytes){return BitConverter.ToString(bytes).Replace("-","").ToLowerInvariant();}
+ static void LoadDevice(){
+  var path=Path.Combine(folder,"installation.bin");
+  if(!File.Exists(path)){
+   var random=new byte[32];
+   using(var rng=RandomNumberGenerator.Create())rng.GetBytes(random);
+   var encrypted=ProtectedData.Protect(random,null,DataProtectionScope.CurrentUser);
+   using(var stream=new FileStream(path,FileMode.CreateNew,FileAccess.Write))stream.Write(encrypted,0,encrypted.Length);
+  }
+  deviceSecret=HexBytes(ProtectedData.Unprotect(File.ReadAllBytes(path),null,DataProtectionScope.CurrentUser));
+  using(var sha=SHA256.Create())installation=HexBytes(sha.ComputeHash(Encoding.ASCII.GetBytes(deviceSecret)));
+ }
  static string Send(string endpoint,object payload){
   var req=(HttpWebRequest)WebRequest.Create(url+endpoint);
   if(directSite)req.Proxy=null;
   req.AllowAutoRedirect=false;req.Timeout=req.ReadWriteTimeout=6000;req.Method="POST";
+  req.Headers["X-Hud-Device"]=deviceSecret;
   req.ContentType="application/json";req.Headers["Authorization"]="Bearer "+key;
   var bytes=Encoding.UTF8.GetBytes(json.Serialize(payload));req.ContentLength=bytes.Length;
   using(var output=req.GetRequestStream())output.Write(bytes,0,bytes.Length);
@@ -130,14 +145,14 @@ partial class Fish {
   }catch(Exception ex){
    var web=ex as WebException;
    var reply=web==null?null:web.Response as HttpWebResponse;
-   status=reply!=null&&(int)reply.StatusCode==409?"Статик уже привязан к другому профилю":"Нет связи с сайтом";
+   status=reply!=null&&(int)reply.StatusCode==403?"Ключ не разрешён для этого ПК":reply!=null&&(int)reply.StatusCode==409?"Статик уже привязан к другому профилю":"Нет связи с сайтом";
    if(open)System.Windows.MessageBox.Show(status+"\n"+ex.Message,"FishHUD");
   }finally{sending=false;}
  }
  internal static int TestSync(string config){
   var lines=File.ReadAllLines(config);
   if(lines[0]!="http://127.0.0.1:18879")return 91;
-  url=lines[0];key=lines[1];
+  deviceSecret=new string('a',64);url=lines[0];key=lines[1];
   var data=new[]{new Activity{id="f1234",job="fish",quantity=1338,day="2026-12-19",label="Тест",pay=12.34m,file="private"}};
   var payload=new {who="Test Player",job="Рыбалка",open=true,shots=true,data};
   if(json.Serialize(payload).Contains("private"))return 92;

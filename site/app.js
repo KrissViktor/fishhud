@@ -10,6 +10,8 @@ function display(id){
  return (o?.nick||"Игрок №"+id)+(o?.staticId?" · #"+o.staticId:"")
 }
 function render(){
+ el('accessTab').hidden=!data.canIssue
+ if(!data.canIssue&&!el('access').hidden)showPage('work')
  const {owners,rows,now}=data
  const name=display
  const online=el('online'),board=el('board'),player=el('player')
@@ -167,6 +169,33 @@ for(const b of pages)b.onclick=()=>showPage(b.dataset.page)
 showPage('work')
 el('date').onchange=()=>{car='';historyRows()}
 el('reset').onclick=()=>{car='';el('job').value=el('date').value='';historyRows()}
+el('issue').onsubmit=async e=>{
+ e.preventDefault()
+ const number=el('number').value.trim().replace(/^[#№]\s*/,'').replace(/^0+/,'')
+ const code=el('installation').value.trim().toLowerCase()
+ const kind=el('kind').value
+ const result=el('result')
+ if(!/^[1-9][0-9]{0,9}$/.test(number)||!/^[a-f0-9]{64}$/.test(code)){
+  result.textContent='Проверьте статик и код установки из 64 символов.';return
+ }
+ if(!confirm(el('kind').selectedOptions[0].text+' · #'+number+' · ПК '+code.slice(0,12)+'?'))return
+ const button=e.target.querySelector('button')
+ button.disabled=true;result.textContent=''
+ try{
+  const res=await fetch('/issue',{method:'POST',headers:{'X-Static-Id':number,'X-Installation':code,'X-Access-Kind':kind}})
+  if(!res.ok){
+   const reason=await res.json().catch(()=>({}))
+   result.textContent=reason.error==='taken'?'Статик уже занят. Для второго ПК выберите отдельное разрешение.':reason.error==='device'?'Этот ПК уже привязан.':res.status===404?'Профиль не найден.':'Не удалось выдать ключ. Проверьте права и код установки.'
+   return
+  }
+  const link=document.createElement('a')
+  link.download='site.txt';link.href=URL.createObjectURL(await res.blob());link.click()
+  setTimeout(()=>URL.revokeObjectURL(link.href),30000)
+  result.textContent='Ключ для #'+number+' создан. Проверьте загрузки браузера.'
+  e.target.reset()
+ }catch{result.textContent='Ошибка связи. Проверьте загрузки перед повторной выдачей.'}
+ finally{button.disabled=false}
+}
 async function poll(){
  try{
   if(location.hash){

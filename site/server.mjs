@@ -16,12 +16,15 @@ for(const col of ['sessionStart','clock']){
 }
 if(!sql('PRAGMA table_info(owners)').all().some(c=>c.name==='staticId'))db.exec('ALTER TABLE owners ADD COLUMN staticId TEXT')
 db.exec('CREATE UNIQUE INDEX IF NOT EXISTS static_owner ON owners(staticId)')
+db.exec('CREATE TABLE IF NOT EXISTS devices(owner INTEGER REFERENCES owners ON DELETE CASCADE, code TEXT PRIMARY KEY, hash TEXT UNIQUE NOT NULL)')
+const validCode=v=>typeof v==='string'&&/^[a-f0-9]{64}$/.test(v)
 function canonical(id){
  if(typeof id!=='string')return ''
  if(/^f[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/i.test(id))return id.replaceAll('-','').toLowerCase()
  return id
 }
 if(process.argv[2]==='invite'){
+ if(secure)throw Error('Use the owner dashboard')
  const key=token()
  writeFileSync(process.argv[3]||'site.txt',origin+'\n'+key+'\n',{flag:'wx',mode:0o600})
  console.log('Owner',sql('INSERT INTO owners(hash,seen) VALUES(?,0)').run(digest(key)).lastInsertRowid)
@@ -67,6 +70,7 @@ const pages=new Map(), tickets=new Map()
 const clear=id=>{for(const map of [pages,tickets])for(const [k,v] of map)if(v.id===id)map.delete(k)}
 const live=id=>!!sql('SELECT id FROM owners WHERE id=? AND seen>?').get(id,Date.now()-35000)
 setInterval(()=>{for(const map of [pages,tickets])for(const [k,v] of map)if(v.end<Date.now()||!live(v.id))map.delete(k)},5000).unref()
+const issuer=id=>admin(id)&&sql('SELECT staticId FROM owners WHERE id=?').get(id)?.staticId==='276490'
 const html=readFileSync(new URL('./index.html',import.meta.url))
 const script=readFileSync(new URL('./app.js',import.meta.url))
 const clean=s=>typeof s==='string' && s.length<=150
@@ -82,10 +86,34 @@ const server=createServer(async(req,res)=>{
   if(req.headers.origin!==origin||!browser||browser.end<Date.now()||!live(browser.id)||!admin(browser.id))return send(403)
   const target=Number(req.headers['x-remove-owner'])
   if(!Number.isSafeInteger(target)||target<1||admin(target))return send(400)
+  sql('INSERT OR IGNORE INTO revoked SELECT hash FROM devices WHERE owner=?').run(target)
   sql('INSERT OR IGNORE INTO revoked SELECT hash FROM owners WHERE id=?').run(target)
   clear(target)
   sql('DELETE FROM owners WHERE id=?').run(target)
   return send(200,{})
+ }
+ if(req.method==='POST'&&path==='/issue'){
+  if(req.headers.origin!==origin||!browser||browser.end<Date.now()||!live(browser.id)||!issuer(browser.id))return send(403)
+  const number=req.headers['x-static-id'],code=req.headers['x-installation'],kind=req.headers['x-access-kind']
+  if(!/^[1-9][0-9]{0,9}$/.test(number)||!validCode(code)||!['new','extra','replace'].includes(kind))return send(400)
+  const current=sql('SELECT id FROM owners WHERE staticId=?').get(number)
+  if(current&&kind==='new')return send(409,{error:'taken'})
+  if(!current&&kind!=='new')return send(404)
+  const existing=sql('SELECT owner FROM devices WHERE code=?').get(code)
+  if(existing&&(kind!=='replace'||existing.owner!==current?.id))return send(409,{error:'device'})
+  const key=token()
+  db.exec('BEGIN IMMEDIATE')
+  try{
+   const id=current?.id??sql('INSERT INTO owners(hash,seen,staticId) VALUES(?,0,?)').run(digest(key),number).lastInsertRowid
+   if(existing){
+    sql('INSERT OR IGNORE INTO revoked SELECT hash FROM devices WHERE code=?').run(code)
+    sql('DELETE FROM devices WHERE code=?').run(code)
+    clear(id)
+   }
+   sql('INSERT INTO devices VALUES(?,?,?)').run(id,code,digest(key))
+   db.exec('COMMIT')
+  }catch{db.exec('ROLLBACK');return send(409)}
+  return send(200,origin+'\n'+key+'\n','text/plain')
  }
  const carPhoto=path.match(/^\/car\/(\d+)\/([0-9a-f]{16})\/([12])$/)
  if(carPhoto){
@@ -120,7 +148,7 @@ const server=createServer(async(req,res)=>{
    return icon?send(200,Buffer.from(icon.jpeg),'image/jpeg'):send(404)
   }
   if(path==='/data')return send(200,{
-   photos:sql('SELECT owner,car,slot FROM carphotos').all(),canRemove:admin(session.id),viewer:session.id,icons:sql('SELECT name FROM icons').all().map(r=>r.name),
+   canIssue:issuer(session.id),photos:sql('SELECT owner,car,slot FROM carphotos').all(),canRemove:admin(session.id),viewer:session.id,icons:sql('SELECT name FROM icons').all().map(r=>r.name),
    owners:sql('SELECT id,nick,job,seen,staticId FROM owners WHERE seen>0 OR EXISTS(SELECT 1 FROM events WHERE owner=owners.id)').all(),
    rows:sql('SELECT owner,id,day,job,label,pay,quantity,seconds,sessionStart,clock,photo IS NOT NULL AS shot FROM events ORDER BY day DESC,sessionStart DESC,clock DESC').all(),
    prices:sql('SELECT * FROM prices ORDER BY name').all(),
@@ -135,15 +163,26 @@ const server=createServer(async(req,res)=>{
   return send(404)
  }
  if(req.method!=='POST'||(req.headers.origin&&req.headers.origin!==origin))return send(403)
- const owner=sql('SELECT id FROM owners WHERE hash=?').get(digest((req.headers.authorization||'').replace(/^Bearer /,'')))?.id
+ const auth=digest((req.headers.authorization||'').replace(/^Bearer /,''))
+ const device=req.headers['x-hud-device']
+ if(!secure&&validCode(device)){
+  sql('INSERT OR IGNORE INTO devices SELECT id,?,hash FROM owners WHERE hash=? AND NOT EXISTS(SELECT 1 FROM devices WHERE owner=owners.id)').run(digest(device),auth)
+ }
+ const owner=sql('SELECT owner FROM devices WHERE hash=? AND code=?').get(auth,validCode(device)?digest(device):'')?.owner
  if(!owner&&path!=='/login'){
   const hash=digest((req.headers.authorization||'').replace(/^Bearer /,''))
   if(sql('SELECT 1 FROM revoked WHERE hash=?').get(hash))return send(410,{error:'owner_revoked'})
+  if(sql('SELECT 1 FROM devices WHERE hash=?').get(auth))return send(403,{error:'device'})
   return send(401)
  }
  const chunks=[];let n=0
  for await(const c of req){n+=c.length;if(n>(owner?8000000:256))return send(413);chunks.push(c)}
  const body=JSON.parse(Buffer.concat(chunks).toString())
+ if(owner&&!sql('SELECT 1 FROM devices WHERE hash=? AND owner=?').get(auth,owner))return send(401)
+ if(path==='/check-static'){
+  const bound=sql('SELECT staticId FROM owners WHERE id=?').get(owner).staticId
+  return send((bound&&bound!==body.staticId)||sql('SELECT 1 FROM owners WHERE staticId=? AND id<>?').get(body.staticId,owner)?409:200,{})
+ }
  if(path==='/icon'){
   const img=Buffer.from(body.bytes,'base64')
   if(img.length>150000||img[0]!==255||img[1]!==216||!sql('SELECT name FROM prices WHERE name=?').get(body.name))return send(400)
@@ -175,7 +214,7 @@ const server=createServer(async(req,res)=>{
  }
  if(path!=='/sync'||!Array.isArray(body.data)||!clean(body.who)||!clean(body.job))return send(400)
  const number=body.staticId||null
- if(number!==null&&(typeof number!=='string'||!/^[0-9]{1,10}$/.test(number)))return send(400)
+ if(number!==null&&(typeof number!=='string'||!/^[1-9][0-9]{0,9}$/.test(number)))return send(400)
  const bound=sql('SELECT staticId FROM owners WHERE id=?').get(owner).staticId
  if(number&&((bound&&number!==bound)||sql('SELECT id FROM owners WHERE staticId=? AND id<>?').get(number,owner)))return send(409,{error:'static_conflict'})
  const original=new Map()

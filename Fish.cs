@@ -703,7 +703,7 @@ partial class Fish {
     timer.Tick+=delegate{driver.Expire(DateTime.UtcNow.Ticks);IdleTick();Refresh();};timer.Start();
     var scanner=new DispatcherTimer{Interval=TimeSpan.FromMilliseconds(450)};
     scanner.Tick+=Scan;scanner.Start();
-    StartExchange();
+    try{LoadDevice();StartExchange();}catch(Exception ex){MessageBox.Show("Не удалось загрузить код установки. "+ex.Message);}
     return RunTray(app,guard);
    }
   }catch(Exception e){if(test)File.WriteAllText("test-error.log",e.ToString());else MessageBox.Show(e.Message,"FishOver");return 1;}

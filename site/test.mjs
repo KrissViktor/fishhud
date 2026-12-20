@@ -1,3 +1,4 @@
+import {createHash} from 'node:crypto'
 import {spawn,execFileSync} from 'node:child_process'
 import {mkdtempSync,readFileSync,rmSync} from 'node:fs'
 import {tmpdir} from 'node:os'
@@ -12,10 +13,17 @@ const env={...process.env,PORT:'18879',HUD_URL:'http://127.0.0.1:18879',HUD_DB:j
 const config=join(dir,'key')
 execFileSync(process.execPath,[entry,'invite',config],{env})
 const [base,key]=readFileSync(config,'utf8').trim().split('\n')
+const hash=x=>createHash('sha256').update(x).digest('hex')
+const register=(id,key,device)=>{
+ const db=new DatabaseSync(env.HUD_DB)
+ db.prepare('INSERT INTO devices VALUES(?,?,?)').run(id,hash(device),hash(key))
+ db.close()
+}
 const server=spawn(process.execPath,[entry],{env,stdio:['ignore','pipe','inherit']})
 try{
  await once(server.stdout,'data')
- const post=(path,payload,k=key)=>fetch(base+path,{method:'POST',headers:{Authorization:'Bearer '+k},body:JSON.stringify(payload)})
+ register(1,key,'a'.repeat(64))
+ const post=(path,payload,k=key,d='a'.repeat(64))=>fetch(base+path,{method:'POST',headers:{'X-Hud-Device':d,Authorization:'Bearer '+k},body:JSON.stringify(payload)})
  const row={id:'f12345678-0000-4000-abcd-0123456789ab',job:'fish',day:'2026-12-19',label:'Рыба',pay:15.23,quantity:817,seconds:0}
  const info={staticId:'123456',who:'Example User',job:'Рыбалка',shots:true,open:true,data:[row]}
  assert.equal((await fetch(base+'/data')).status,401)
@@ -47,16 +55,17 @@ try{
  const second=join(dir,'second')
  execFileSync(process.execPath,[entry,'invite',second],{env})
  const key2=readFileSync(second,'utf8').trim().split('\n')[1]
+ register(2,key2,'b'.repeat(64))
  const changes=[{name:'Альбула',base:0,cents:81}]
  assert.equal((await post('/prices',{changes},'bad')).status,401)
  assert.equal((await post('/prices',{changes})).status,200)
- const snapshot=await (await post('/prices',{changes:[]},key2)).json()
+ const snapshot=await (await post('/prices',{changes:[]},key2,'b'.repeat(64))).json()
  assert.equal(snapshot.prices.find(p=>p.name==='Альбула').cents,81)
- await post('/prices',{changes:[{...changes[0],cents:79}]},key2)
+ await post('/prices',{changes:[{...changes[0],cents:79}]},key2,'b'.repeat(64))
  const fresh=await (await get('/data')).json()
  assert.equal(fresh.changes.length,1)
  assert.equal(fresh.changes[0].cents,81)
- assert.equal((await post('/sync',info,key2)).status,409)
+ assert.equal((await post('/sync',info,key2,'b'.repeat(64))).status,409)
  const car='1234567812345678'
  await post('/sync',{...info,data:[{...row,job:'drive',id:'d20261219'+car}]})
  const url='/car/1/'+car+'/1'
@@ -68,17 +77,37 @@ try{
  assert.equal((await get(url)).status,404)
  const revoke=id=>fetch(base+'/revoke',{method:'POST',headers:{...headers,Origin:base,'X-Remove-Owner':String(id)}})
  assert.equal((await revoke(2)).status,403)
+ const issue=(id,d,kind='new')=>fetch(base+'/issue',{method:'POST',headers:{...headers,Origin:base,'X-Static-Id':id,'X-Installation':hash(d.repeat(64)),'X-Access-Kind':kind}})
+ assert.equal((await issue('357','e')).status,403)
+ assert.equal((await post('/sync',info,key,'c'.repeat(64))).status,403)
  const db=new DatabaseSync(env.HUD_DB)
  db.exec('INSERT INTO admins VALUES(1)')
+ assert.equal((await issue('357','e')).status,403)
+ db.exec("UPDATE owners SET staticId='276490' WHERE id=1")
  db.close()
+ assert.equal((await issue('276490','e')).status,409)
+ assert.equal((await issue('0276490','e')).status,400)
+ const issued=await issue('357','e')
+ assert.equal(issued.status,200)
+ const first=(await issued.text()).trim().split('\n')[1]
+ assert.equal((await post('/check-static',{staticId:'276490'},first,'e'.repeat(64))).status,409)
+ assert.equal((await post('/sync',{...info,staticId:'357'},first,'f'.repeat(64))).status,403)
+ assert.equal((await post('/sync',{...info,staticId:'357'},first,'e'.repeat(64))).status,200)
+ assert.equal((await issue('357','f')).status,409)
+ const extra=await issue('357','f','extra')
+ assert.equal(extra.status,200)
+ const next=(await extra.text()).trim().split('\n')[1]
+ assert.equal((await post('/sync',{...info,staticId:'357'},next,'f'.repeat(64))).status,200)
+ assert.equal((await issue('357','f','replace')).status,200)
+ assert.equal((await post('/prices',{changes:[]},next,'f'.repeat(64))).status,410)
  assert.equal((await revoke(1)).status,400)
- assert.equal((await post('/icon',{name:'Альбула',bytes:'/9j/2Q=='},key2)).status,200)
+ assert.equal((await post('/icon',{name:'Альбула',bytes:'/9j/2Q=='},key2,'b'.repeat(64))).status,200)
  const icon='/icon/'+encodeURIComponent('Альбула')
  assert.equal((await get(icon)).status,200)
  assert.equal((await fetch(base+icon)).status,401)
  assert.equal((await revoke(2)).status,200)
  assert.equal((await get(icon)).status,404)
- assert.equal((await post('/prices',{changes:[]},key2)).status,410)
+ assert.equal((await post('/prices',{changes:[]},key2,'b'.repeat(64))).status,410)
  await post('/offline',{})
  assert.equal((await get('/data')).status,401)
  assert.equal((await get('/photo/1/f1234567800004000abcd0123456789ab')).status,401)
