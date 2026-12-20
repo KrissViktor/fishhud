@@ -295,7 +295,7 @@ partial class Fish {
    until=DateTime.UtcNow.AddSeconds(6);
    toast.Left=(SystemParameters.PrimaryScreenWidth-toast.Width)/2;
    toast.Top=SystemParameters.PrimaryScreenHeight*.78;
-   if(!phoneOpen)toast.Show();
+   if(!hidden&&!phoneOpen)toast.Show();
   };
   return w;
  }
@@ -465,7 +465,7 @@ partial class Fish {
    else if(k==12)driver.History();
    else if(k==13)driver.GarageTable();
    else if(k==9)Open(History());
-   else if(k==10){hidden=!hidden;Switch(mode);}
+   else if(k==10)ToggleHud();
    else if(k==8 && current==null && !busy){
     var c=new Catch{At=DateTime.UtcNow,Shot=Path.Combine(folder,Guid.NewGuid()+".jpg")};
     var area=Game()?GameArea(GetForegroundWindow()):System.Drawing.Rectangle.Empty;
@@ -662,9 +662,14 @@ partial class Fish {
       try{
        Overlay.TestStatus();
        mode=0;lastMeter=DateTime.UtcNow.AddSeconds(-3);firstMeter=lastMeter.AddSeconds(-58);
+       var started=firstMeter;
+       var action=lastAction;
+       ToggleHud();
+       ToggleHud();
+       if(!hidden||hud.IsVisible||firstMeter!=started||lastAction!=action)throw new Exception("HUD toggle changed session");
        ObserveMeter(false);
        ObserveMeter(true);
-       if(mode!=2||Last.Last().EndsSession)throw new Exception("driving interrupted fishing");
+       if(mode!=2||!RecordingDrive||Last.Last().EndsSession)throw new Exception("driving interrupted fishing");
        mode=0;waiting=true;ObserveMeter(true);
        if(mode!=0)throw new Exception("single dial detection");
        firstMeter=DateTime.UtcNow.AddSeconds(-2);ObserveMeter(true);

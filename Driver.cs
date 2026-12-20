@@ -149,8 +149,20 @@ partial class Fish {
  internal static void Phone(bool open){
   if(phoneOpen==open||driver==null)return;
   phoneOpen=open;
-  if(open){firstMeter=DateTime.MinValue;hud.Hide();toast.Hide();driver.Hide();if(idle!=null)idle.Hide();}
-  else if(!hidden){if(waiting)idle.Show();else if(mode==0)hud.Show();else{driver.SetMode(mode==1);driver.Show();}}
+  if(open)firstMeter=DateTime.MinValue;
+  ApplyVisibility();
+ }
+ internal static bool RecordingDrive {get{return mode!=0&&!waiting;}}
+ static void ToggleHud(){
+  hidden=!hidden;
+  ApplyVisibility();
+ }
+ static void ApplyVisibility(){
+  bool show=!hidden&&!phoneOpen;
+  if(show&&!waiting&&mode==0)hud.Show();
+  else{hud.Hide();toast.Hide();}
+  if(show&&RecordingDrive)driver.Show();else driver.Hide();
+  if(idle!=null){if(show&&waiting)idle.Show();else idle.Hide();}
  }
  internal static void ObserveMeter(bool visible){
   var now=DateTime.UtcNow;
@@ -161,14 +173,14 @@ partial class Fish {
   else if(mode==0&&(now-firstMeter).TotalSeconds>=60)Switch(2);
  }
  static void IdleTick(){
-  if(hidden||phoneOpen||panel!=null||driver==null)return;
+  if(phoneOpen||panel!=null||driver==null)return;
   var now=DateTime.UtcNow;
   if(Last.Live(now)||Last.Count==0)closedAt=DateTime.MinValue;
   else if(closedAt==DateTime.MinValue)closedAt=now;
   if(!waiting&&driver.session==0&&!requested&&current==null&&(now-lastMeter).TotalSeconds>8&&
    ((now-lastAction).TotalMinutes>=15||(mode==0&&closedAt!=DateTime.MinValue&&(now-closedAt).TotalMinutes>=4&&(now-lastAction).TotalMinutes>=4))){
    if(idle==null)idle=Card(@"<TextBlock Name='idleTitle' Foreground='#88EAD6' FontWeight='Bold'/><TextBlock Name='idleInfo' Margin='0,6,0,0' FontSize='12'/>");
-   waiting=true;driver.Hide();hud.Hide();toast.Hide();idle.Show();
+   waiting=true;ApplyVisibility();
   }
   if(waiting){
    Get<System.Windows.Controls.TextBlock>(idle,"idleTitle").Text="Ожидание   "+VersionLabel+"   "+new string('●',1+now.Second%3);
@@ -186,10 +198,10 @@ partial class Fish {
   }
   if(target!=1&&driver.session!=0)driver.ResetTrips();
   if(mode!=target)System.IO.File.WriteAllText(ModePath,target.ToString());
-  mode=target;firstMeter=DateTime.MinValue;lastAction=DateTime.UtcNow;waiting=false;if(idle!=null)idle.Hide();
+  mode=target;firstMeter=DateTime.MinValue;lastAction=DateTime.UtcNow;waiting=false;
   driver.solo=target==2;
-  if(phoneOpen||hidden||mode!=0){hud.Hide();toast.Hide();}else hud.Show();
-  if(phoneOpen||hidden||mode==0)driver.Hide();else{driver.SetMode(mode==1);driver.Show();}
+  driver.SetMode(mode==1);
+  ApplyVisibility();
  }
  static void SetupModes(ContextMenuStrip menu,ToolStripMenuItem modes,ToolStripMenuItem logs,ToolStripMenuItem actions){
   var items=new ToolStripMenuItem[3];

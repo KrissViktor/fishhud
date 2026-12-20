@@ -248,11 +248,11 @@ partial class Overlay {
    int level,seconds;
    bool pass=PassData(panel,out level,out seconds);
    return delegate{
-    Fish.ObserveMeter(dial||v!=null);if(Visible)RecordDrive(v,now);
+    Fish.ObserveMeter(dial||v!=null);if(Fish.RecordingDrive)RecordDrive(v,now);
     if(bag!=null){ObserveFood(bag.food);supplies=bag;inventoryTime=DateTime.Now.ToString("HH:mm");}
     if(pass){rewardEnd=DateTime.UtcNow.AddSeconds(seconds);reward=level>0?"Ур. "+level:"Награда";}
     if(bag!=null||pass)SaveStatus();
-    if(Visible){SaveGarage();Invalidate();}
+    if(Fish.RecordingDrive){SaveGarage();Invalidate();}
    };
   }
  }
