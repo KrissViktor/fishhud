@@ -6,6 +6,22 @@ using System.Drawing;
 using System.Globalization;
 using System.Windows.Forms;
 partial class Overlay {
+
+ static void Theme(Form form,DataGridView grid){
+  form.BackColor=grid.BackgroundColor=Color.FromArgb(13,30,42);
+  form.ForeColor=Color.White;
+  grid.EnableHeadersVisualStyles=false;
+  grid.BorderStyle=BorderStyle.None;grid.GridColor=form.BackColor;
+  grid.DefaultCellStyle.BackColor=Color.FromArgb(24,46,61);
+  grid.AlternatingRowsDefaultCellStyle.BackColor=Color.FromArgb(32,58,74);
+  grid.DefaultCellStyle.ForeColor=Color.White;grid.DefaultCellStyle.SelectionBackColor=Color.Teal;
+  grid.ColumnHeadersDefaultCellStyle.BackColor=Color.FromArgb(45,73,88);
+  grid.ColumnHeadersDefaultCellStyle.ForeColor=Color.Aquamarine;
+  grid.RowTemplate.Height=32;
+  foreach(Button b in form.Controls.OfType<Button>()){
+   b.FlatStyle=FlatStyle.Flat;b.BackColor=Color.Aquamarine;b.ForeColor=form.BackColor;
+  }
+ }
  string Title(Vehicle c){return c.name==""?"Авто №"+(cars.IndexOf(c)+1):c.name;}
  static double Cost(Vehicle a,Vehicle v){
  double d=Math.Max(0,v.odo-a.odo);
@@ -71,7 +87,7 @@ partial class Overlay {
  try{SaveGarage();}catch{cars.Clear();cars.AddRange(original);throw;}
  car=pending=null;lastDrive=0;f.Close();
  });
- f.ShowDialog();
+ Theme(f,grid);f.ShowDialog();
  }
  }finally{}
  }

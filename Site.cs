@@ -24,7 +24,12 @@ partial class Overlay {
  string DrivePath{get{return Path.Combine(Fish.folder,"Drive");}}
  void LogDrive(double seconds,double km,int litres){
   Directory.CreateDirectory(DrivePath);
-  string path=Path.Combine(DrivePath,DateTime.Now.ToString("yyyy-MM-dd")+".json");
+
+  var title=Title(car);
+  string token;
+  using(var sha=System.Security.Cryptography.SHA256.Create())token=BitConverter.ToString(sha.ComputeHash(Encoding.UTF8.GetBytes(title))).Replace("-","").Substring(0,16).ToLowerInvariant();
+  string path=Path.Combine(DrivePath,DateTime.Now.ToString("yyyy-MM-dd")+token+".json");
+  if(!File.Exists(path))File.WriteAllText(path+".name",title.Substring(0,Math.Min(45,title.Length))+" · бак "+car.capacity+" л");
   var codec=new JavaScriptSerializer();
   var values=File.Exists(path)?codec.Deserialize<double[]>(File.ReadAllText(path)):new double[3];
   values[0]+=seconds;values[1]+=km;values[2]+=litres;
@@ -32,10 +37,12 @@ partial class Overlay {
   if(File.Exists(path))File.Replace(path+".tmp",path,null);else File.Move(path+".tmp",path);
  }
  internal IEnumerable<Activity> Reports(){
-  if(Directory.Exists(DrivePath))foreach(string path in Directory.GetFiles(DrivePath,"????-??-??.json")){
+  if(Directory.Exists(DrivePath))foreach(string path in Directory.GetFiles(DrivePath,"????-??-??*.json")){
    var day=Path.GetFileNameWithoutExtension(path);
+   if(!Regex.IsMatch(day,@"^\d{4}-\d{2}-\d{2}([0-9a-f]{16})?$"))continue;
+   var title=File.Exists(path+".name")?File.ReadAllText(path+".name")+" | ":"";
    var v=new JavaScriptSerializer().Deserialize<double[]>(File.ReadAllText(path));
-   yield return new Activity{id="d"+day.Replace("-",""),day=day,job="drive",label=string.Format("{0:F2} км · {1:F0} мин · {2} л",v[1],v[0]/60,v[2]),quantity=(decimal)v[1],seconds=(int)v[0]};
+   yield return new Activity{id="d"+day.Replace("-",""),day=day.Substring(0,10),job="drive",label=title+string.Format("{0:F2} км · {1:F0} мин · {2} л",v[1],v[0]/60,v[2])+(v[1]>0?" · "+(v[2]/v[1]).ToString("F3")+" л/км":""),quantity=(decimal)v[1],seconds=(int)v[0]};
   }
   foreach(var t in trips){
    var at=new DateTime(t.time,DateTimeKind.Utc);
@@ -44,6 +51,8 @@ partial class Overlay {
  }
 }
 partial class Fish {
+ static bool revoked;
+ static System.Windows.Application ApplicationInstance(){return System.Windows.Application.Current;}
  static bool directSite;
  static string url,key,status="Отключено";
  static volatile bool enabled,pictures;
@@ -57,7 +66,21 @@ partial class Fish {
   req.ContentType="application/json";req.Headers["Authorization"]="Bearer "+key;
   var bytes=Encoding.UTF8.GetBytes(json.Serialize(payload));req.ContentLength=bytes.Length;
   using(var output=req.GetRequestStream())output.Write(bytes,0,bytes.Length);
+  try{
   using(var response=req.GetResponse())using(var reader=new StreamReader(response.GetResponseStream()))return reader.ReadToEnd();
+  }catch(WebException e){
+   var response=e.Response as HttpWebResponse;
+   if(response!=null&&(int)response.StatusCode==410&&ApplicationInstance()!=null){
+    using(var reader=new StreamReader(response.GetResponseStream()))
+    if(reader.ReadToEnd().Contains("owner_revoked"))ApplicationInstance().Dispatcher.BeginInvoke(new Action(delegate{
+     if(revoked)return;
+     revoked=true;enabled=pictures=false;
+     System.Windows.MessageBox.Show("Администратор отозвал ключ FishHUD.","FishHUD");
+     ApplicationInstance().Shutdown();
+    }));
+   }
+   throw;
+  }
  }
  static List<Activity> Events(){
   var data=driver.Reports().ToList();

@@ -7,6 +7,19 @@ using System.Text.RegularExpressions;
 using System.Globalization;
 partial class Fish {
  static string cacheKey;
+ static readonly System.Collections.Concurrent.ConcurrentDictionary<string,byte> iconQueue=new System.Collections.Concurrent.ConcurrentDictionary<string,byte>();
+ static void QueueIcon(Bitmap frame,Rectangle area,string fish){
+  if(!enabled||!pictures||!new Rectangle(Point.Empty,frame.Size).Contains(area)||!iconQueue.TryAdd(fish,0))return;
+  using(var crop=frame.Clone(area,frame.PixelFormat))
+  using(var ms=new MemoryStream()){
+   crop.Save(ms,System.Drawing.Imaging.ImageFormat.Jpeg);
+   var bytes=Convert.ToBase64String(ms.ToArray());
+   System.Threading.Tasks.Task.Run(delegate{
+    try{if(enabled&&pictures)Send("/icon",new{name=fish,bytes});}
+    catch{byte unused;iconQueue.TryRemove(fish,out unused);}
+   });
+  }
+ }
  static Dictionary<string,decimal> Market(Bitmap b,bool test){
   double scale=b.Height/2160.0;
   Func<int,int> px=v=>(int)Math.Round(v*scale);
@@ -43,7 +56,10 @@ partial class Fish {
     string fish=prices.Keys.FirstOrDefault(n=>Clean(n)==Clean(name));
     decimal value;
     var m=Regex.Match(price.Replace(" ",""),@"^\$?(\d[.,]\d{2})$");
-    if(fish!=null&&m.Success&&Number(m.Groups[1].Value,out value)&&value>0&&value<5)result[fish]=value;
+    if(fish!=null&&m.Success&&Number(m.Groups[1].Value,out value)&&value>0&&value<5){
+     result[fish]=value;
+     if(!test)QueueIcon(b,new Rectangle(x+px(105),y-px(306),px(375),px(222)),fish);
+    }
    }
   }
   cacheKey=key;

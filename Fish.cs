@@ -77,6 +77,7 @@ partial class Fish {
 <Border CornerRadius='19' BorderBrush='#537C9AA5' BorderThickness='1' Padding='20,16'>
 <Border.Background><LinearGradientBrush StartPoint='0,0' EndPoint='1,1'><GradientStop Color='#F215303A' Offset='0'/><GradientStop Color='#F309111F' Offset='1'/></LinearGradientBrush></Border.Background>
 <StackPanel>"+body+"</StackPanel></Border></Window>");
+  if(passive)((Border)w.Content).Background.Opacity=.95;
   w.Width=width;
   w.ShowActivated=!passive;
   if(passive)w.SourceInitialized+=delegate{
@@ -141,6 +142,7 @@ partial class Fish {
  }
  [DllImport("user32.dll")] static extern bool UnregisterHotKey(IntPtr h,int id);
  static Action checkUpdates;
+ internal static string VersionLabel {get{return "v"+Build.ToString(3);}}
  static int RunTray(Application app,System.Threading.Mutex guard){
   using(var icon=FishIcon())
   using(var menu=new System.Windows.Forms.ContextMenuStrip())
@@ -196,19 +198,44 @@ partial class Fish {
 <TextBlock Name='state' Margin='0,15,0,1' Foreground='#ACC4D1'/>
 <Viewbox StretchDirection='DownOnly' HorizontalAlignment='Left'><TextBlock Name='sum' FontSize='31' FontWeight='SemiBold' Foreground='#87F0D4'/></Viewbox>
 <Grid Margin='0,9,0,12'><TextBlock Name='count' FontWeight='SemiBold'/><TextBlock Name='weight' HorizontalAlignment='Right'/></Grid>
-<TextBlock Name='paid' Foreground='#BAD1DB'/>
+<TextBlock Name='paid' Foreground='#BAD1DB'/><TextBlock Name='supplies' Margin='0,7,0,0' FontSize='12' TextWrapping='Wrap'/>
 <Border Height='1' Background='#354C5E' Margin='0,13'/>
 <Grid Name='keys' TextElement.FontSize='12'>
 <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width='Auto'/></Grid.ColumnDefinitions>
 <Grid.RowDefinitions><RowDefinition Height='Auto'/><RowDefinition Height='Auto'/></Grid.RowDefinitions>
-<TextBlock>Записать улов</TextBlock><TextBlock Grid.Column='1' Foreground='#A9C6D4'>Ctrl + Shift + F8</TextBlock>
-<TextBlock Grid.Row='1' Margin='0,5,0,0'>Журнал</TextBlock><TextBlock Grid.Row='1' Grid.Column='1' Margin='0,5,0,0' Foreground='#A9C6D4'>Ctrl + Shift + F9</TextBlock>
+<TextBlock>Записать улов</TextBlock><TextBlock Grid.Column='1' Foreground='#A9C6D4' Name='entryKey'/>
+<TextBlock Grid.Row='1' Margin='0,5,0,0'>Журнал</TextBlock><TextBlock Grid.Row='1' Grid.Column='1' Margin='0,5,0,0' Foreground='#A9C6D4' Name='journalKey'/>
 </Grid>",280,true);
-  Get<TextBlock>(hud,"version").Text="v"+Build.ToString(3);
+  Get<TextBlock>(hud,"version").Text=VersionLabel;
   toast=Layer("<TextBlock Name='info' TextAlignment='Center' Foreground='#88F1D9' FontWeight='SemiBold' FontSize='18' TextWrapping='Wrap'/>",420,true);
   Refresh();
  }
+
+ internal static int[] keys={7,9,10,11,5,6};
+ internal static string Shortcut(int i){return "Ctrl + Shift + F"+keys[i];}
+ static string KeyPath{get{return Path.Combine(folder,"keys.txt");}}
+ static bool ValidKeys(int[] a){return a.Length==6&&a.Distinct().Count()==6&&a.All(x=>x>=1&&x<=12&&x!=8);}
+ static void BindKeys(int[] a,bool persist){
+  if(!ValidKeys(a))throw new Exception("Выберите разные клавиши для всех действий.");
+  var h=new WindowInteropHelper(hud).Handle;
+  for(int i=0;i<keys.Length;i++)UnregisterHotKey(h,8+i);
+  try{
+   for(int i=0;i<a.Length;i++)if(!RegisterHotKey(h,8+i,0x4006,111+a[i]))throw new Exception("Занято Ctrl + Shift + F"+a[i]);
+   if(persist)File.WriteAllLines(KeyPath,a.Select(x=>x.ToString()));
+  }catch{
+   for(int i=0;i<keys.Length;i++){UnregisterHotKey(h,8+i);RegisterHotKey(h,8+i,0x4006,111+keys[i]);}
+   throw;
+  }
+  keys=a;
+  Get<TextBlock>(hud,"entryKey").Text=Shortcut(0);
+  Get<TextBlock>(hud,"journalKey").Text=Shortcut(1);
+ }
  static void Refresh(){
+  if(driver!=null){
+   var info=Get<TextBlock>(hud,"supplies");info.Text=driver.Footer;
+   info.Foreground=driver.Food>=0&&driver.Food<7?System.Windows.Media.Brushes.Salmon:System.Windows.Media.Brushes.White;
+   driver.Invalidate();
+  }
   var t=Last; var now=DateTime.UtcNow;
   Get<TextBlock>(hud,"clock").Text=t.Duration(now);
   Get<TextBlock>(hud,"state").Text=t.Count==0?"Ожидание первой рыбы":t.Live(now)?"Стоимость улова ≈":"Сессия завершена  ·  оценка";
@@ -317,7 +344,7 @@ partial class Fish {
   var titles=makeGrid(new[]{"","Дата","Начало – конец","Длительность","Рыб","Вес, кг","Оценка","Получено"});
   titles.Margin=new Thickness(10,4,0,10);
   sessions.Children.Add(titles);
-  if(trips.Count==0)sessions.Children.Add(new TextBlock{Text="Пока нет записей. Ctrl + Shift + F8 — записать улов."});
+  if(trips.Count==0)sessions.Children.Add(new TextBlock{Text="Пока нет записей. "+Shortcut(0)+" — записать улов."});
   Action<bool> selectGroup=same=>{
    if(expanded==null)return;
    var fish=rows.SelectedItem as Catch;
@@ -425,6 +452,8 @@ partial class Fish {
    int k=id.ToInt32();
    if(k==11)Application.Current.Shutdown();
    else if(panel!=null){if(panel.IsEnabled)panel.Close();}
+   else if(k==12)driver.History();
+   else if(k==13)driver.GarageTable();
    else if(k==9)Open(History());
    else if(k==10){hidden=!hidden;Switch(mode);}
    else if(k==8 && current==null && !busy){
@@ -533,6 +562,7 @@ partial class Fish {
      int writes=0;
      foreach(var t in new[]{priorTrip,liveTrip})Reprice(t,changes,c=>writes++);
      if(writes!=1||priorTrip[0].Value!=1000||liveTrip.Sum(c=>c.Value)!=1400||liveTrip[0].Paid!=900)throw new Exception("session prices");
+     if(Overlay.Countdown(0)!=0||Overlay.Countdown(-1)!=3599||Overlay.Countdown(-3601)!=3599)throw new Exception("reward timer");
      TestPreferences();Settings();
      if(args.Length==3&&args[1]=="--sync-test")return TestSync(args[2]);
      if(args.Length>2&&args[1]=="--switch")return ModeTest(args[2]);
@@ -580,11 +610,14 @@ partial class Fish {
      heading.Measure(new System.Windows.Size(238,40));
      heading.Arrange(new Rect(0,0,238,40));
      if(version.ActualWidth<20||version.TranslatePoint(new System.Windows.Point(version.ActualWidth,0),heading).X+7>timerLabel.TranslatePoint(new System.Windows.Point(),heading).X)throw new Exception("Header layout");
-     var keys=Get<Grid>(hud,"keys");
-     keys.LayoutTransform=new System.Windows.Media.ScaleTransform(1.5,1.5);
-     keys.Measure(new System.Windows.Size(357,150));
-     keys.Arrange(new Rect(0,0,357,150));
-     foreach(TextBlock cell in keys.Children){
+     if(!ValidKeys(keys)||ValidKeys(new[]{8,9,10,11,5,6})||ValidKeys(new[]{7,7,10,11,5,6}))throw new Exception("Invalid bindings");
+     Get<TextBlock>(hud,"entryKey").Text="Ctrl + Shift + F12";
+     Get<TextBlock>(hud,"journalKey").Text=Shortcut(1);
+     var keyGrid=Get<Grid>(hud,"keys");
+     keyGrid.LayoutTransform=new System.Windows.Media.ScaleTransform(1.5,1.5);
+     keyGrid.Measure(new System.Windows.Size(357,150));
+     keyGrid.Arrange(new Rect(0,0,357,150));
+     foreach(TextBlock cell in keyGrid.Children){
       double available=cell.ActualWidth;
       cell.Measure(new System.Windows.Size(double.PositiveInfinity,150));
       if(cell.DesiredSize.Width>available+1)throw new Exception("Shortcut overflow");
@@ -602,6 +635,17 @@ partial class Fish {
       if(saved.Value!=2210||saved.Paid!=2150||saved.Kind!=record.Kind)throw new Exception("storage");
      }
      File.Delete(path);
+     using(driver=new Overlay()){
+      hidden=true;
+      var original=folder;
+      folder=Path.Combine(Path.GetTempPath(),Guid.NewGuid().ToString("N"));
+      Directory.CreateDirectory(folder);
+      try{
+       mode=0;lastMeter=DateTime.UtcNow;firstMeter=lastMeter.AddSeconds(-61);
+       ObserveMeter(true);
+       if(mode!=2||Last.Last().EndsSession)throw new Exception("driving interrupted fishing");
+      }finally{File.Delete(ModePath);Directory.Delete(folder);folder=original;}
+     }
      return 0;
     }
     Directory.CreateDirectory(folder);
@@ -620,9 +664,10 @@ partial class Fish {
     app.Exit+=delegate{driver.Dispose();};
     var h=new WindowInteropHelper(hud).Handle;
     HwndSource.FromHwnd(h).AddHook(Key);
-    for(int i=8;i<=11;i++)if(!RegisterHotKey(h,i,0x4006,111+i))throw new Exception("Занята комбинация Ctrl + Shift + F"+i);
+    var savedKeys=File.Exists(KeyPath)?File.ReadAllLines(KeyPath).Select(x=>{int n;return int.TryParse(x,out n)?n:0;}).ToArray():keys;
+    try{BindKeys(ValidKeys(savedKeys)?savedKeys:keys,false);}catch(Exception e){MessageBox.Show(e.Message+" Выберите другие клавиши в настройках.");}
     var timer=new DispatcherTimer{Interval=TimeSpan.FromSeconds(1)};
-    timer.Tick+=delegate{driver.Expire(DateTime.UtcNow.Ticks);Refresh();};timer.Start();
+    timer.Tick+=delegate{driver.Expire(DateTime.UtcNow.Ticks);IdleTick();Refresh();};timer.Start();
     var scanner=new DispatcherTimer{Interval=TimeSpan.FromMilliseconds(450)};
     scanner.Tick+=Scan;scanner.Start();
     StartExchange();

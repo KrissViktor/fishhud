@@ -362,7 +362,7 @@ partial class Fish {
     return;
    }
    missing=0;
-   if(c==null){Get<System.Windows.Controls.TextBlock>(hud,"auto").Text="Не прочитано · Ctrl+Shift+F8";return;}
+   if(c==null){Get<System.Windows.Controls.TextBlock>(hud,"auto").Text="Не прочитано · "+Shortcut(0);return;}
    if(current==null){Switch(0);current=c;Add(c);RebuildProfile();Refresh();Get<System.Windows.Controls.TextBlock>(hud,"auto").Text="●  Автозапись включена";}
    if(!hud.IsVisible||panel!=null||!Game())return;
    Get<System.Windows.Controls.TextBlock>(toast,"info").Text=c.Name+"   ·   "+c.Weight+" г   ·   "+(c.Rate.HasValue?"≈ "+c.Estimate:"нет цены");
@@ -374,7 +374,7 @@ partial class Fish {
    until=DateTime.UtcNow.AddSeconds(2);
    if(!toast.IsVisible)toast.Show();
   }catch(Exception ex){
-   Get<System.Windows.Controls.TextBlock>(hud,"auto").Text=engine==null?"Проверьте русский OCR Windows":"Ошибка записи · Ctrl+Shift+F8";
+   Get<System.Windows.Controls.TextBlock>(hud,"auto").Text=engine==null?"Проверьте русский OCR Windows":"Ошибка записи · "+Shortcut(0);
    System.Diagnostics.Debug.WriteLine(ex);
   }finally{busy=false;}
  }

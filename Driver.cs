@@ -51,7 +51,7 @@ partial class Overlay {
   float k=Math.Min(1f,Math.Max(.60f,r.Height/2160f));
   ClientSize=new Size((int)(560*k),(int)((tracking?480:320)*k));
   Location=new Point(r.Right-Width-22,r.Top+(r.Height-Height)/2);
-  Opacity=.92;Invalidate();
+  Opacity=.874;Invalidate();
  }
  protected override void OnPaint(PaintEventArgs e){
   using(var b=new Bitmap(560,tracking?480:320))
@@ -88,10 +88,10 @@ partial class Overlay {
    }catch{panel.Dispose();throw;}
    panel.Dispose();
   }
-  var measure=driving&&!phone?Measure(frame):null;
+  var measure=!phone?Measure(frame):null;
   return delegate{
    if(dark)absent=0;else if(++absent>=3&&latched){latched=false;SaveTrips();}
-   if(driving)Opacity=phone?0:.92;
+   Fish.Phone(phone);
    if(measure!=null)measure();
   };
  }
@@ -125,21 +125,54 @@ partial class Overlay {
 partial class Fish {
  static Overlay driver;
  static int mode;
- static bool hidden;
+
+ static bool hidden,phoneOpen,waiting;
+ static System.Windows.Window idle;
+ static DateTime lastAction=DateTime.UtcNow,firstMeter,lastMeter,closedAt;
+ internal static void Phone(bool open){
+  if(phoneOpen==open||driver==null)return;
+  phoneOpen=open;
+  if(open){firstMeter=DateTime.MinValue;hud.Hide();toast.Hide();driver.Hide();if(idle!=null)idle.Hide();}
+  else if(!hidden){if(waiting)idle.Show();else if(mode==0)hud.Show();else driver.Show();}
+ }
+ internal static void ObserveMeter(bool visible){
+  var now=DateTime.UtcNow;
+  if(!visible){firstMeter=DateTime.MinValue;return;}
+  if((now-lastMeter).TotalSeconds>5||firstMeter==DateTime.MinValue)firstMeter=now;
+  lastMeter=now;if(mode!=0)lastAction=now;
+  if(mode==0&&(now-firstMeter).TotalSeconds>=60)Switch(2);
+  else if(waiting&&mode!=0)Switch(mode);
+ }
+ static void IdleTick(){
+  if(hidden||phoneOpen||panel!=null||driver==null)return;
+  var now=DateTime.UtcNow;
+  if(Last.Live(now)||Last.Count==0)closedAt=DateTime.MinValue;
+  else if(closedAt==DateTime.MinValue)closedAt=now;
+  if(!waiting&&driver.session==0&&!requested&&current==null&&(now-lastMeter).TotalSeconds>6&&
+   ((now-lastAction).TotalMinutes>=15||(mode==0&&closedAt!=DateTime.MinValue&&(now-closedAt).TotalMinutes>=4&&(now-lastAction).TotalMinutes>=4))){
+   if(idle==null)idle=Layer(@"<TextBlock Name='idleTitle' Foreground='#88EAD6' FontWeight='Bold'/><TextBlock Name='idleInfo' Margin='0,6,0,0' FontSize='12'/>",280,true);
+   idle.Left=System.Windows.SystemParameters.PrimaryScreenWidth-idle.Width-24;idle.Top=System.Windows.SystemParameters.PrimaryScreenHeight/2-50;waiting=true;driver.Hide();hud.Hide();toast.Hide();idle.Show();
+  }
+  if(waiting){
+   Get<System.Windows.Controls.TextBlock>(idle,"idleTitle").Text="Ожидание   "+VersionLabel+"   "+new string('●',1+now.Second%3);
+   var info=Get<System.Windows.Controls.TextBlock>(idle,"idleInfo");info.Text=driver.Footer;
+   info.Foreground=driver.Food>=0&&driver.Food<7?System.Windows.Media.Brushes.Salmon:System.Windows.Media.Brushes.White;
+  }
+ }
  internal static readonly string[] Modes={"Рыбалка","Дальнобойщик","За рулем"};
  static string ModePath {get{return System.IO.Path.Combine(folder,"mode.txt");}}
  internal static void Switch(int target){
   if(driver==null)return;
-  if(target!=0&&Last.Live(DateTime.UtcNow)){
+  if(target==1&&Last.Live(DateTime.UtcNow)){
    var c=Last.Last();c.EndsSession=true;
    try{Save(c);}catch{c.EndsSession=false;throw;}
   }
   if(target!=1&&driver.session!=0)driver.ResetTrips();
   if(mode!=target)System.IO.File.WriteAllText(ModePath,target.ToString());
-  mode=target;
+  mode=target;firstMeter=DateTime.MinValue;lastAction=DateTime.UtcNow;waiting=false;if(idle!=null)idle.Hide();
   driver.solo=target==2;
-  if(hidden||mode!=0){hud.Hide();toast.Hide();}else hud.Show();
-  if(hidden||mode==0)driver.Hide();else{driver.SetMode(mode==1);driver.Show();}
+  if(phoneOpen||hidden||mode!=0){hud.Hide();toast.Hide();}else hud.Show();
+  if(phoneOpen||hidden||mode==0)driver.Hide();else{driver.SetMode(mode==1);driver.Show();}
  }
  static void SetupModes(ContextMenuStrip menu,ToolStripMenuItem modes,ToolStripMenuItem logs,ToolStripMenuItem actions){
   var items=new ToolStripMenuItem[3];
@@ -150,6 +183,11 @@ partial class Fish {
    modes.DropDownItems.Add(items[i]);
   }
   menu.Opening+=delegate{modes.Text="Режим · "+Modes[mode];for(int j=0;j<3;j++)items[j].Checked=mode==j;};
+  logs.DropDownItems.Add("Расход еды",null,delegate{
+   var path=System.IO.Path.Combine(folder,"food.csv");
+   if(System.IO.File.Exists(path))System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(path){UseShellExecute=true});
+   else MessageBox.Show("Откройте инвентарь в игре для первого замера.");
+  });
   logs.DropDownItems.Add("Таблица машин",null,delegate{driver.GarageTable();});
   logs.DropDownItems.Add("Сессии рейсов",null,delegate{driver.History();});
   actions.DropDownItems.Add("Завершить рейсы",null,delegate{driver.ResetTrips();});
@@ -177,7 +215,7 @@ partial class Fish {
     if(mode!=0||driver.session!=0||trips.Count!=2)return 83;
    }
    Switch(2);
-   if(mode!=2)return 84;
+   if(mode!=2||!Last.Live(DateTime.UtcNow))return 84;
   }
   System.IO.Directory.Delete(folder,true);
   return 0;

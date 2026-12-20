@@ -227,12 +227,12 @@ partial class Overlay {
  void TripSize(){ClientSize=new Size(560,tracking?480:320);Place();}
  void DrawTrips(Graphics g){
  var list=trips.Where(t=>t.session==session).ToList();
- g.DrawLine(Pens.SlateGray,21,321,539,321);
- Cell(g,"ДАЛЬНОБОЙЩИК",new Rectangle(21,332,250,34),21,Color.LightSkyBlue);
- Cell(g,"$ "+list.Sum(t=>t.pay).ToString("N0"),new Rectangle(270,330,268,38),27,Color.Aquamarine,true);
- Cell(g,"Рейсов "+list.Count+"     ·     "+list.Sum(t=>t.km)+" км    ·    В пути "+Elapsed(list),new Rectangle(21,369,518,35),23,Color.White);
- Cell(g,"Опыт "+list.Sum(t=>t.xp)+"     ·     Очки навыка "+list.Sum(t=>t.skill),new Rectangle(21,405,518,34),22,Color.White);
- Cell(g,note!=""?note:"История в трее     ·     Сброс в трее",new Rectangle(21,442,518,32),17,Color.LightGray);
+ g.DrawLine(Pens.SlateGray,21,181,539,181);
+ Cell(g,"РЕЙСЫ",new Rectangle(21,192,245,34),21,Color.LightSkyBlue);
+ Cell(g,"$ "+list.Sum(t=>t.pay).ToString("N0"),new Rectangle(270,190,268,38),27,Color.Aquamarine,true);
+ Cell(g,"Рейсов "+list.Count+"     ·     "+list.Sum(t=>t.km)+" км    ·    В пути "+Elapsed(list),new Rectangle(21,229,518,35),23,Color.White);
+ Cell(g,"Опыт "+list.Sum(t=>t.xp)+"     ·     Очки навыка "+list.Sum(t=>t.skill),new Rectangle(21,265,518,34),22,Color.White);
+ Cell(g,note!=""?note:Fish.Shortcut(4)+"   ·   Рейсы",new Rectangle(21,302,518,32),17,Color.LightGray);
  }
  static string Stamp(Trip t){return new DateTime(t.time,DateTimeKind.Utc).ToLocalTime().ToString("dd.MM.yy HH:mm:ss");}
  internal void History(){
@@ -250,7 +250,7 @@ partial class Overlay {
  foreach(var group in trips.GroupBy(t=>t.session).OrderByDescending(x=>x.Key)){
  bool open=expanded.Contains(group.Key);
  var row=grid.Rows[grid.Rows.Add(open?"−":"+",Stamp(group.First()),group.Count(),group.Sum(t=>t.km),group.Sum(t=>t.xp),group.Sum(t=>t.skill),"$ "+group.Sum(t=>t.pay).ToString("N0"),Elapsed(group),session==group.Key?"Текущая":"Завершена")];
- row.Tag=group.Key;row.DefaultCellStyle.BackColor=Color.LightCyan;
+ row.Tag=group.Key;row.DefaultCellStyle.BackColor=Color.FromArgb(43,82,92);
  if(open){int n=0;foreach(var t in group)grid.Rows[grid.Rows.Add("",Stamp(t),"№ "+(++n),t.km,t.xp,t.skill,"$ "+t.pay.ToString("N0"),Elapsed(new[]{t}),"Открыть снимок")].Tag=t;}
  }};
  grid.CellClick+=delegate(object sender,DataGridViewCellEventArgs e){
@@ -261,7 +261,7 @@ partial class Overlay {
  if(!File.Exists(t.path)){MessageBox.Show(f,"Файл снимка отсутствует");return;}
  using(var image=new Bitmap(t.path))using(var preview=new Form{Text=Stamp(t),ClientSize=new Size(800,Math.Min(984,Screen.FromControl(f).WorkingArea.Height-80)),StartPosition=FormStartPosition.CenterParent,BackgroundImage=image,BackgroundImageLayout=ImageLayout.Zoom,BackColor=Color.Black})preview.ShowDialog(f);
  };
- fill();f.Controls.Add(grid);f.ShowDialog();
+ Theme(f,grid);fill();f.Controls.Add(grid);f.ShowDialog();
  }}
 }
 

@@ -1,11 +1,12 @@
 using System;
+using System.Linq;
 using System.IO;
 using System.Net;
 using System.Diagnostics;
 using System.Security.Cryptography;
 using System.Windows;
 using System.Reflection;
-[assembly: AssemblyVersion("6.1.4.0")]
+[assembly: AssemblyVersion("6.2.0.0")]
 partial class Fish {
  static readonly Version Build=Assembly.GetExecutingAssembly().GetName().Version;
  const string Source="https://raw.githubusercontent.com/KrissViktor/fishhud/main/";
@@ -69,13 +70,13 @@ partial class Fish {
    File.Move(exe,backup);
    try{
     File.Move(temp,exe);
-    if(manual)foreach(int id in new[]{8,9,10,11})UnregisterHotKey(new System.Windows.Interop.WindowInteropHelper(hud).Handle,id);
+    if(manual)foreach(int id in keys.Select((x,i)=>8+i))UnregisterHotKey(new System.Windows.Interop.WindowInteropHelper(hud).Handle,id);
     guard.ReleaseMutex();
     Process.Start(new ProcessStartInfo(exe,"--updated"){UseShellExecute=false});
    }catch{
     if(File.Exists(exe))File.Move(exe,temp);
     File.Move(backup,exe);
-    if(manual)for(int i=8;i<=11;i++)RegisterHotKey(new System.Windows.Interop.WindowInteropHelper(hud).Handle,i,0x4006,111+i);
+    if(manual)for(int i=8;i<=13;i++)RegisterHotKey(new System.Windows.Interop.WindowInteropHelper(hud).Handle,i,0x4006,111+keys[i-8]);
     throw;
    }
    return true;

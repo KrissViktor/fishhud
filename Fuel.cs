@@ -187,29 +187,69 @@ partial class Overlay {
    int level,seconds;
    bool pass=PassData(panel,out level,out seconds);
    return delegate{
-    RecordDrive(v,now);
-    if(bag!=null){supplies=bag;inventoryTime=DateTime.Now.ToString("HH:mm");}
+    Fish.ObserveMeter(v!=null);if(Visible)RecordDrive(v,now);
+    if(bag!=null){ObserveFood(bag.food);supplies=bag;inventoryTime=DateTime.Now.ToString("HH:mm");}
     if(pass){rewardEnd=DateTime.UtcNow.AddSeconds(seconds);reward="Ур. "+level;}
-    SaveGarage();Invalidate();
+    if(Visible){SaveGarage();Invalidate();}
    };
   }
  }
+
+ DateTime foodAt;
+ double rate;
+ internal void ObserveFood(int food){
+  if(food<0||food>100)return;
+  var now=DateTime.UtcNow;
+  if(supplies!=null&&supplies.food==food&&Food==food)return;
+  double minutes=(now-foodAt).TotalMinutes;
+  if(supplies!=null&&food<supplies.food&&minutes>=1&&minutes<=60){
+   double sample=(supplies.food-food)/minutes;
+   rate=rate==0?sample:rate*.7+sample*.3;
+  }
+  foodAt=now;
+  try{
+   var file=Path.Combine(Fish.folder,"food.csv");
+   if(!File.Exists(file))File.WriteAllText(file,"UTC;FoodPercent;PercentPerMinute\r\n");
+   File.AppendAllText(file,now.ToString("o")+";"+food+";"+rate.ToString("F4",CultureInfo.InvariantCulture)+Environment.NewLine);
+  }catch(IOException){}catch(UnauthorizedAccessException){}
+ }
+ internal int Food{get{return supplies==null?-1:Math.Max(0,supplies.food-(int)((DateTime.UtcNow-foodAt).TotalMinutes*rate));}}
+ internal string FoodText{get{return supplies==null?"Еда и вода · инвентарь (I)":"Еда "+Food+"%"+(rate>0?" ≈ "+(int)(Food/rate)+" мин":"")+"   Вода "+supplies.water+"%";}}
+ internal static int Countdown(double seconds){return ((int)Math.Ceiling(seconds)%3600+3600)%3600;}
+ internal string RewardText{get{
+  if(reward=="")return "Награда · откройте F2";
+  int left=Countdown((rewardEnd-DateTime.UtcNow).TotalSeconds);
+  return reward+" · F2   "+(left/60).ToString("00")+":"+(left%60).ToString("00");
+ }}
+ internal string Footer{get{return FoodText+"\n"+RewardText;}}
  void DrawDrive(Graphics g){
  Color blue=Color.LightSkyBlue,mint=Color.Aquamarine;
- Cell(g,"РАСХОД",new Rectangle(21,8,140,38),24,mint);
- Cell(g,driveStatus,new Rectangle(157,8,380,38),21,Color.White,true);
+ using(var pen=new Pen(mint,2)){
+  if(tracking){
+   g.DrawRectangle(pen,21,17,19,15);
+   g.DrawLines(pen,new[]{new Point(40,21),new Point(47,21),new Point(52,27),new Point(52,32),new Point(40,32)});
+   g.DrawEllipse(pen,25,32,6,6);g.DrawEllipse(pen,43,32,6,6);
+  }else{
+   g.DrawArc(pen,21,14,30,30,150,240);
+   g.DrawLine(pen,36,29,44,21);g.DrawEllipse(pen,34,27,4,4);
+  }
+ }
+ int split=tracking?251:183;
+ Cell(g,tracking?"ДАЛЬНОБОЙЩИК":"ЗА РУЛЁМ",new Rectangle(61,8,split-64,38),21,mint);
+ Cell(g,Fish.VersionLabel,new Rectangle(split,8,80,38),18,Color.LightGray);
+ Cell(g,driveStatus,new Rectangle(split+82,8,455-split,38),21,Color.White,true);
  var c=car??(driveStatus=="Подтверждаю замер"?pending:null);
  Cell(g,c==null?"Ожидаю данные":string.Format("{0} / {1} л     ·     {2:F2} км",c.litres,c.capacity,c.odo),new Rectangle(21,49,520,46),30,Color.White);
  string km=c==null||c.used==0||c.km<.01?"—":(c.used/c.km).ToString("F3");
  string min=c==null||c.used==0||c.seconds<=0?"—":(60*c.used/c.seconds).ToString("F3");
  Cell(g,km+" л/км      ·      "+min+" л/мин",new Rectangle(21,98,520,40),25,mint);
  Cell(g,c==null?"Таблица машин · ПКМ в трее":string.Format("Учтено {0:F2} км  ·  {1:F1} мин  ·  {2} л",c.km,c.seconds/60,c.used),new Rectangle(21,140,520,34),19,blue);
- g.DrawLine(Pens.SlateGray,21,181,539,181);
+ int offset=tracking?160:0;
+ g.DrawLine(Pens.SlateGray,21,181+offset,539,181+offset);
  var s=supplies;
- Cell(g,s==null?"Еда и вода · откройте инвентарь (I)":"Еда "+s.food+"%  ·  "+s.count+" порц.     Вода "+s.water+"%  ·  "+s.drinks+(s.unknown?"+?":"")+" раз",new Rectangle(21,189,520,41),22,s!=null&&(s.count==0||s.drinks==0)?Color.Salmon:Color.White);
- int left=(int)(rewardEnd-DateTime.UtcNow).TotalSeconds;
- Cell(g,reward==""?"Награда · откройте пропуск (F2)":reward+(left>0?"  ·  До награды ≈ "+(left/60)+" мин "+left%60+" с":"  ·  Проверьте награду в F2"),new Rectangle(21,233,520,38),22,blue);
- Cell(g,"Ctrl + Shift + F10   ·   Скрыть"+(s==null?"":"     Запасы на "+inventoryTime),new Rectangle(21,276,520,32),17,Color.LightGray);
+ Cell(g,FoodText+(s==null?"":"  ·  "+s.count+" порц. / "+s.drinks+" нап."),new Rectangle(21,189+offset,520,41),22,Food>=0&&Food<7?Color.Salmon:Color.White);
+ Cell(g,RewardText,new Rectangle(21,233+offset,520,38),22,blue);
+ Cell(g,Fish.Shortcut(2)+"   ·   Скрыть"+(s==null?"":"     Запасы на "+inventoryTime),new Rectangle(21,276+offset,520,32),17,Color.LightGray);
  }
 }
 
