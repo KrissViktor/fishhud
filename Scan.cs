@@ -312,7 +312,9 @@ partial class Fish {
  static Catch current;
  static int missing;
  static async void Scan(object sender,EventArgs e){
-  if(clearing||busy||panel!=null||hidden)return;
+  if(clearing||busy||panel!=null)return;
+  // Snapshot visibility for the whole frame, even if the hotkey fires during OCR.
+  bool marketOnly=hidden;
   busy=true;
   try{
    var window=GetForegroundWindow();
@@ -328,7 +330,7 @@ partial class Fish {
    Rectangle r=Rectangle.Empty;
    var at=DateTime.UtcNow;
    string number=null;
-   bool checkNumber=staticId==""&&at>=nextId;
+   bool checkNumber=!marketOnly&&staticId==""&&at>=nextId;
    if(checkNumber)nextId=at.AddSeconds(5);
    var previous=current;
    Action roadUpdate=null;
@@ -340,6 +342,10 @@ partial class Fish {
    var c=await System.Threading.Tasks.Task.Run(delegate{
     using(var b=Capture(size)){
      if(window!=GetForegroundWindow()||GameArea(window)!=size)return previous;
+     if(marketOnly){
+      found=Market(b,false);
+      return previous;
+     }
      detectedPhone=Overlay.HasPhone(b);
      if(detectedPhone.Value)return previous;
      if(checkNumber)number=ReadNumber(b);
@@ -357,6 +363,7 @@ partial class Fish {
      return item;
     }
    });
+   if(marketOnly){UpdateMarket(found);return;}
    if(detectedPhone.HasValue)Phone(detectedPhone.Value);
    if(phoneOpen)return;
    if(roadUpdate!=null)roadUpdate();

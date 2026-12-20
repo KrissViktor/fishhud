@@ -143,7 +143,7 @@ partial class Fish {
   if(!trip.Live(DateTime.UtcNow))return;
   foreach(var c in trip){
    decimal value;
-   if(!changes.TryGetValue(c.Name,out value)||value==c.Rate)continue;
+   if(string.IsNullOrEmpty(c.Name)||!changes.TryGetValue(c.Name,out value)||value==c.Rate)continue;
    var prior=c.Rate;c.Rate=value;
    try{save(c);}catch{c.Rate=prior;throw;}
    c.NotifyPrice();
