@@ -213,6 +213,7 @@ partial class Fish {
 <Viewbox StretchDirection='DownOnly' HorizontalAlignment='Left'><TextBlock Name='sum' FontSize='31' FontWeight='SemiBold' Foreground='{DynamicResource HudAmount}'/></Viewbox>
 <Grid Margin='0,9,0,12'><TextBlock Name='count' FontWeight='SemiBold'/><TextBlock Name='weight' HorizontalAlignment='Right'/></Grid>
 <Polyline Name='trend' Width='276' Height='25' Stroke='{DynamicResource HudAccent}' StrokeThickness='2' StrokeLineJoin='Round' Margin='0,3'/>
+<TextBlock Name='salePlan' Foreground='{DynamicResource HudAccent}' FontSize='13' LineHeight='19' TextWrapping='Wrap' Margin='0,0,0,7'/>
 <TextBlock Name='detailFish' FontSize='12' Margin='0,0,0,6' Foreground='{DynamicResource HudAccent}'/><TextBlock Name='paid' Foreground='{DynamicResource HudSecondary}'/><TextBlock Name='supplies' Margin='0,7,0,0' FontSize='12' TextWrapping='Wrap'/>
 <Border Height='1' Background='{DynamicResource HudDivider}' Margin='0,13'/>
 <Grid Name='keys' TextElement.FontSize='12'>
@@ -259,8 +260,11 @@ partial class Fish {
   countdown.Visibility=detected?Visibility.Visible:Visibility.Collapsed;
   if(detected)countdown.Text="За рулём через "+Math.Max(0,60-(int)(now-firstMeter).TotalSeconds)+" с";
   Get<TextBlock>(hud,"clock").Text=t.Duration(now);
-  Get<TextBlock>(hud,"state").Text=t.Count==0?"Ожидание первой рыбы":t.Live(now)?"Стоимость улова ≈":"Сессия завершена  ·  оценка";
+  Get<TextBlock>(hud,"state").Text=t.Count==0?"Ожидание первой рыбы":t.Live(now)?"Лавка · оценка улова":"Сессия завершена  ·  оценка";
   Get<TextBlock>(hud,"sum").Text=t.Total;
+  var advice=FieldOf(hud,"salePlan");
+  advice.Text=t.Live(now)?SalePlan(t,layout.density==0?1:layout.density==1?3:5):"";
+  advice.Visibility=advice.Text==""?Visibility.Collapsed:Visibility.Visible;
   Get<TextBlock>(hud,"count").Text="В улове   "+t.Kept.Count();
   Get<TextBlock>(hud,"weight").Text=(t.Weight/1000m).ToString("0.###")+" кг";
   Trend(hud,t.Kept.Select(c=>(double)(c.Income??0)));FieldOf(hud,"detailFish").Text="Отпущено  "+(t.Count-t.Kept.Count())+"    ·    Без цены  "+t.Kept.Count(c=>!c.Rate.HasValue);
@@ -319,10 +323,57 @@ partial class Fish {
   try{File.WriteAllText(marker,"");File.Delete(c.Shot);}
   catch(Exception e){MessageBox.Show("Запись удалена. Не удалось очистить файл на диске. "+e.Message);}
  }
+ static Dictionary<string,Quote> fishMarket=new Dictionary<string,Quote>();
+ static string SalePlan(Trip trip,int limit,bool journal=false){
+  var unsold=trip.Kept.Where(c=>!c.Paid.HasValue&&c.Grams>0).ToArray();
+  if(unsold.Length==0)return "";
+  long cutoff=(long)(DateTime.UtcNow.AddMinutes(-30)-new DateTime(1970,1,1)).TotalMilliseconds;
+  var gains=new Dictionary<string,decimal>();
+  decimal market=0,shop=0;
+  int matched=0;
+  foreach(var c in unsold){
+   Quote quote;
+   if(!fishMarket.TryGetValue(Norm(c.Name),out quote)||quote.marketAt<cutoff)continue;
+   decimal? rate=c.Rate;
+   if(journal&&c.Name!=null&&prices.ContainsKey(c.Name))rate=prices[c.Name];
+   if(!(rate>0))continue;
+   decimal offer=quote.marketKg*c.Grams/1000m,baseValue=rate.Value*c.Grams;
+   matched++;market+=offer;shop+=baseValue;
+   if(offer>baseValue){
+    if(!gains.ContainsKey(c.Name))gains[c.Name]=0;
+    gains[c.Name]+=offer-baseValue;
+   }
+  }
+  if(matched==0)return "Маркет · нет свежих цен для сравнения";
+  var lines=new List<string>();
+  string scope=matched==unsold.Length?"":string.Format(" · {0} из {1}",matched,unsold.Length);
+  lines.Add("Маркет ≈ "+Catch.Money(market)+scope);
+  if(gains.Count==0)lines.Add(shop==market?"Цены совпадают":"Лавка выгоднее на "+Catch.Money(shop-market));
+  else{
+   lines.Add("На маркет   +"+Catch.Money(gains.Values.Sum()));
+   foreach(var pair in gains.OrderByDescending(g=>g.Value).Take(limit))
+    lines.Add(pair.Key+"   +"+Catch.Money(pair.Value));
+   if(gains.Count>limit)lines.Add("Ещё видов · "+(gains.Count-limit)+"   /   Журнал");
+  }
+  if(journal||layout.density==2)lines.Add("Непроданные · средние цены RU9 до комиссии");
+  return string.Join("\n",lines);
+ }
+ static void CheckSalePlan(){
+  var now=(long)(DateTime.UtcNow-new DateTime(1970,1,1)).TotalMilliseconds;
+  var trip=new Trip{new Catch{Name="Лещ",Grams=1000,Rate=.92m},new Catch{Name="Плотва",Grams=500,Rate=1m},
+    new Catch{Name="Плотва",Grams=2000,Rate=1m,Released=true},new Catch{Name="Плотва",Grams=2000,Rate=1m,Paid=200m}};
+  fishMarket["лещ"]=new Quote{marketKg=340,marketAt=now};
+  fishMarket["плотва"]=new Quote{marketKg=1200,marketAt=now};
+  var plan=SalePlan(trip,3);
+  if(!plan.Contains(Catch.Money(940m))||!plan.Contains("Плотва   +"+Catch.Money(100m))||plan.Contains("Лещ"))throw new Exception("Fish market comparison");
+  fishMarket["плотва"].marketAt=0;
+  if(!SalePlan(trip,3).Contains(Catch.Money(580m)))throw new Exception("Stale market");
+  fishMarket.Clear();
+ }
  static Window History(){
   var w=Journal("Журнал рыбалки","РЫБАЛКА",@"<StackPanel Name='listView'>
-<ScrollViewer Name='scroll' VerticalScrollBarVisibility='Auto' Margin='0,14,0,0'>
-<StackPanel Name='sessions'><DataGrid Name='rows' Height='260' AutoGenerateColumns='False' IsReadOnly='True' SelectionMode='Extended' HeadersVisibility='Column' Background='{DynamicResource HudCanvas}' RowBackground='{DynamicResource HudRow}' AlternatingRowBackground='{DynamicResource HudStripe}' Foreground='White' GridLinesVisibility='None' RowHeight='32' BorderThickness='0'>
+<ScrollViewer Name='scroll' VerticalScrollBarVisibility='Auto' Margin='0,14,0,0'><StackPanel>
+<TextBlock Name='planAll' Foreground='{DynamicResource HudAccent}' TextWrapping='Wrap' LineHeight='20'/><StackPanel Name='sessions'><DataGrid Name='rows' Height='260' AutoGenerateColumns='False' IsReadOnly='True' SelectionMode='Extended' HeadersVisibility='Column' Background='{DynamicResource HudCanvas}' RowBackground='{DynamicResource HudRow}' AlternatingRowBackground='{DynamicResource HudStripe}' Foreground='White' GridLinesVisibility='None' RowHeight='32' BorderThickness='0'>
 <DataGrid.ColumnHeaderStyle><Style TargetType='DataGridColumnHeader'><Setter Property='Background' Value='{DynamicResource HudHeader}'/><Setter Property='Padding' Value='0,6'/><Setter Property='Foreground' Value='White'/></Style></DataGrid.ColumnHeaderStyle>
 <DataGrid.Columns>
 <DataGridTextColumn Header='Время' Binding='{Binding Time}' Width='88'/>
@@ -332,7 +383,7 @@ partial class Fish {
 <DataGridTextColumn Header='$/г' Binding='{Binding UnitPrice}' Width='92'/>
 <DataGridTextColumn Header='Оценка' Binding='{Binding Estimate}' Width='125'/>
 <DataGridTextColumn Header='Итого' Binding='{Binding Sale}' Width='125'/>
-</DataGrid.Columns></DataGrid></StackPanel></ScrollViewer>
+</DataGrid.Columns></DataGrid></StackPanel></StackPanel></ScrollViewer>
 <StackPanel Orientation='Horizontal' Margin='0,16,0,0'>
 <Button Name='shot' Background='{DynamicResource HudAction}' Foreground='White'>Снимок</Button><Button Name='species' Background='{DynamicResource HudAction}' Foreground='White' Margin='8,0'>Этот вид</Button><Button Name='all' Background='{DynamicResource HudAction}' Foreground='White'>Все непроданные</Button><TextBlock Name='selected' Width='184' Margin='16,6,0,0'>Выделено: 0</TextBlock><TextBox Name='amount' Width='108'/><Button Name='save' Margin='10,0,0,0'>Сохранить</Button></StackPanel>
 <DockPanel Margin='0,10,0,0'><Button DockPanel.Dock='Right' Name='removeFish' Background='{DynamicResource HudAction}' Foreground='#FFFFAFAF' IsEnabled='False'>Удалить запись</Button>
@@ -351,6 +402,7 @@ partial class Fish {
   Trip expanded=null;
   string previous=null;
   Action summary=delegate{
+   FieldOf(w,"planAll").Text=expanded==null?"":SalePlan(expanded,100,true);
    var kept=trips.SelectMany(t=>t.Kept).ToList();
    string income=(kept.Any(x=>!x.Paid.HasValue&&x.Value.HasValue)?"≈ ":"")+Catch.Money(kept.Sum(x=>x.Income??0m))+(kept.Any(x=>!x.Income.HasValue)?" + ?":"");
    string signature=income+"|"+trips.Count+"|"+kept.Count+"|"+kept.Sum(x=>(long)x.Grams);
@@ -748,7 +800,7 @@ partial class Fish {
        if(PurgeShots(false)!=1||File.Exists(old)||!File.Exists(recent))throw new Exception("retention");
        if(PurgeShots(true)!=2||File.Exists(receipt)||!File.Exists(Path.ChangeExtension(receipt,"trip")))throw new Exception("cache");
        File.Delete(Path.ChangeExtension(receipt,"trip"));Directory.Delete(cacheDir);
-       TestThemes();CheckLayout();CheckCards(args.Contains("--cards"));
+       CheckSalePlan();TestThemes();CheckLayout();CheckCards(args.Contains("--cards"));
        foreach(int density in new[]{0,2,1}){
         layout.density=density;layout.reverse=density==2;
         Decorate(hud);Decorate(driver.ExistingCard);

@@ -606,6 +606,7 @@ const pages=document.querySelectorAll('#pages button')
 function showPage(id){
  if(id==='access')auditView()
  if(id==='external')explorer.open()
+ if(id==='prices')explorer.prices()
  for(const b of pages){
   const active=b.dataset.page===id
   b.classList.toggle('active',active)
@@ -730,7 +731,8 @@ poll()
 function serverExplorer(){
  const gender=el('clothesGender'),gov=el('clothesGov')
  const permission=r=>r.wiki?.state===true?'yes':r.wiki?.state===false?'no':'unknown'
- function preview(parent,r,large=false){
+ const activeKind=()=>kind
+ function preview(parent,r,large=false,kind=activeKind()){
   let path
   if(kind==='clothes'&&r.wiki?.image)path='clothesImages/'+r.wiki.image+'.webp'
   if(kind==='vehicles'&&/^[a-z0-9_-]+$/i.test(r.id))path='img/vehicles/'+r.id+'.png'
@@ -812,11 +814,42 @@ function serverExplorer(){
    paint()
   }catch{if(seq===version)status.textContent='Не удалось обновить данные'}
  }
- async function details(r){
+ let selectedMarket='fish',resourceSeq=0
+ const scrapIds=new Set(['798','799','800','801','802','803','804','805','806','807'])
+ async function resources(tab=selectedMarket){
+  selectedMarket=tab
+  const seq=++resourceSeq,grid=el('materialGrid'),info=el('materialInfo')
+  for(const btn of el('priceTabs').children)btn.setAttribute('aria-pressed',String(btn.dataset.market===tab))
+  el('fishPrices').hidden=tab!=='fish'
+  el('materials').hidden=tab==='fish'
+  if(tab==='fish')return
+  grid.replaceChildren()
+  info.textContent='Загружаем цены RU9…'
+  try{
+   const result=await read('items')
+   if(resourceSeq!==seq)return
+   const items=result.rows.filter(x=>tab==='ore'?/ руда$/i.test(x.name):scrapIds.has(String(x.id))).sort((a,b)=>a.name.localeCompare(b.name,'ru'))
+   info.textContent='Маркетплейс RU9 · средняя цена за единицу'+(result.status?.success?' · '+time(result.status.success):'')+(tab==='scrap'?' · предварительный список':'')+(result.status?.error?' · сбой обновления':'')
+   if(!items.length)add(grid,'p','Пока нет данных')
+   for(const r of items){
+    const btn=add(grid,'button','','fishCard')
+    add(btn,'strong',r.name)
+    preview(btn,r,false,'items')
+    add(btn,'b',r.soldCount?price(r.averagePrice):'Нет продаж')
+    add(btn,'small','Продано '+fmt(r.soldCount||0))
+    add(btn,'small','История цен  →')
+    btn.onclick=()=>details(r,'items')
+   }
+  }catch{if(resourceSeq===seq)info.textContent='Не удалось получить цены RU9'}
+ }
+ for(const btn of el('priceTabs').children)btn.onclick=()=>resources(btn.dataset.market)
+ setInterval(()=>{if(data&&!el('prices').hidden&&selectedMarket!=='fish'&&!view.open&&!document.hidden)resources()},180000)
+ async function details(r,kind=activeKind()){
+  const ranking=kind==='rating-organizations',market=!ranking&&!['mansions','captures','multipurpose'].includes(kind)
   body.replaceChildren()
   add(body,'small','RU9  /  '+types[kind].toUpperCase()+(kind==='clothes'?'':'  /  '+r.id))
   add(body,'h2',r.name)
-  preview(body,r,true)
+  preview(body,r,true,kind)
   if(kind==='clothes')clothing(body,r)
   if(r.real&&r.real!==r.name)add(body,'p',r.real)
   const grid=add(body,'div','','metrics')
@@ -887,7 +920,7 @@ function serverExplorer(){
  more.onclick=()=>{limit+=30;paint()}
  gov.onchange=gender.onchange=query.oninput=sort.onchange=()=>{limit=30;paint()}
  setInterval(()=>{if(data&&!el('external').hidden&&!view.open&&!document.hidden)load(kind)},180000)
- return {open:()=>load(kind),clear(){version++;rows=[];view.close();body.replaceChildren();list.replaceChildren();sort.replaceChildren();query.value='';status.textContent=''}}
+ return {open:()=>load(kind),prices:resources,clear(){resourceSeq++;el("materialGrid").replaceChildren();version++;rows=[];view.close();body.replaceChildren();list.replaceChildren();sort.replaceChildren();query.value='';status.textContent=''}}
 }
 let auditSeq=0,auditDelay
 async function auditView(before=0){

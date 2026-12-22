@@ -411,6 +411,17 @@ const server=createServer(async(req,res)=>{
  }
  if(path==='/prices'){
   const result=exchange(owner,body.changes)
+  if(result&&body.fishMarket===true){
+   const normalize=s=>s.toLowerCase().replaceAll('ё','е')
+   const names=new Map(result.prices.map(p=>[normalize(p.name),p]))
+   for(const {body:raw,at} of sql("SELECT body,at FROM feed_now WHERE kind='items' AND id BETWEEN '862' AND '893' AND length(id)=3").all()){
+    const item=JSON.parse(raw),p=names.get(normalize(item.name))
+    if(p&&item.soldCount>0&&item.averagePrice>0){
+     p.marketKg=item.averagePrice
+     p.marketAt=at
+    }
+   }
+  }
   return result?send(200,result):send(400)
  }
  if(path==='/login'){

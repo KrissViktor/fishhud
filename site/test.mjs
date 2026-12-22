@@ -94,11 +94,16 @@ try{
  for(const [at,averagePrice] of [[1,100],[2,100],[3,200]])save(feedDb,'items',{itemStatistics:[{itemId:42,itemName:'Fish',averagePrice}]},at)
  for(const [at,familyName] of [[1,'A'],[2,'B']])save(feedDb,'mansions',{mansions:[{zoneId:5,mansionName:'Test',familyName}]},at)
  save(feedDb,'vehicles',{vehicleStatistics:[{model:'bolide',modelName:'Bugatti Bolide'}]})
+ save(feedDb,'items',{itemStatistics:[{itemId:42,itemName:'Fish',averagePrice:200},{itemId:863,itemName:'Красноперка',averagePrice:340,soldCount:95},{itemId:865,itemName:'Плотва',averagePrice:440,soldCount:0}]})
  feedDb.close()
+
+ const fishRates=(await (await post('/prices',{changes:[],fishMarket:true})).json()).prices
+ assert.equal(fishRates.find(x=>x.name==='Краснопёрка').marketKg,340)
+ assert.equal(fishRates.find(x=>x.name==='Плотва').marketKg,undefined)
  assert.equal((await post('/trade-quotes',{},'wrong')).status,401)
  const quotes=await (await post('/trade-quotes',{})).json()
  assert.equal(quotes.find(q=>q.kind==='items'&&q.id==='42').avg,200)
- assert.equal(quotes.length,2)
+ assert.equal(quotes.length,4)
  const carNames=(await (await get('/external/vehicles')).json()).rows[0]
  assert.equal(carNames.name,'Molsheim Formula')
  assert.equal(carNames.real,'Bugatti Bolide')
