@@ -231,13 +231,13 @@ partial class Fish {
   else if(closedAt==DateTime.MinValue)closedAt=now;
   if(!waiting&&driver.session==0&&!requested&&current==null&&(now-lastMeter).TotalSeconds>8&&
    ((now-lastAction).TotalMinutes>=15||(mode==0&&closedAt!=DateTime.MinValue&&(now-closedAt).TotalMinutes>=4&&(now-lastAction).TotalMinutes>=4))){
-   if(idle==null)idle=Card(@"<TextBlock Name='idleTitle' Foreground='{DynamicResource HudButtonFill}' FontWeight='Bold'/><TextBlock Name='idleInfo' Margin='0,6,0,0' FontSize='12'/>");
+   if(idle==null)idle=Card(@"<TextBlock Name='idleTitle' Foreground='{DynamicResource HudButtonFill}' FontWeight='Bold'/><TextBlock Name='idleInfo' TextWrapping='Wrap' Margin='0,6,0,0' FontSize='12'/>");
    waiting=true;ApplyVisibility();
   }
   if(waiting){
    Get<System.Windows.Controls.TextBlock>(idle,"idleTitle").Text="Ожидание   "+VersionLabel+"   "+new string('●',1+now.Second%3);
    var info=Get<System.Windows.Controls.TextBlock>(idle,"idleInfo");info.Text=driver.Footer;
-   info.Foreground=driver.Food>=0&&driver.Food<7?System.Windows.Media.Brushes.Salmon:System.Windows.Media.Brushes.White;
+   info.Foreground=driver.LowStock?System.Windows.Media.Brushes.Salmon:System.Windows.Media.Brushes.White;
   }
  }
  internal static readonly string[] Modes={"Рыбалка","Дальнобойщик","За рулем"};
@@ -271,6 +271,11 @@ partial class Fish {
   menu.Opening+=delegate{modes.Text="Режим · "+Modes[mode];for(int j=0;j<3;j++)items[j].Checked=mode==j;};
   logs.DropDownItems.Add("Расход еды",null,delegate{
    var path=System.IO.Path.Combine(folder,"food.csv");
+   if(System.IO.File.Exists(path))System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(path){UseShellExecute=true});
+   else MessageBox.Show("Откройте инвентарь в игре для первого замера.");
+  });
+  logs.DropDownItems.Add("Расход воды",null,delegate{
+   var path=System.IO.Path.Combine(folder,"water.csv");
    if(System.IO.File.Exists(path))System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(path){UseShellExecute=true});
    else MessageBox.Show("Откройте инвентарь в игре для первого замера.");
   });

@@ -248,7 +248,7 @@ partial class Fish {
  static void Refresh(){
   if(driver!=null){
    var info=Get<TextBlock>(hud,"supplies");info.Text=driver.Footer;
-   info.Foreground=driver.Food>=0&&driver.Food<7?System.Windows.Media.Brushes.Salmon:System.Windows.Media.Brushes.White;
+   info.Foreground=driver.LowStock?System.Windows.Media.Brushes.Salmon:System.Windows.Media.Brushes.White;
    driver.Invalidate();
   }
   var t=Last; var now=DateTime.UtcNow;

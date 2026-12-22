@@ -252,14 +252,15 @@ return Regex.Replace(Recognize(z),@"\s","");}}
  }
  string StateFile{get{return Path.Combine(Fish.folder,"status.json");}}
  public class StoredStatus {
-  public long rewardTicks,foodTicks;
+  public long rewardTicks,foodTicks,waterTicks;
+  public double waterRate;
   public string label,time;
   public int food=-1,water,count,drinks;
   public bool unknown;
   public double rate;
  }
  void SaveStatus(){
-  var state=new StoredStatus{rewardTicks=rewardEnd.Ticks,label=reward,foodTicks=foodAt.Ticks,time=inventoryTime,rate=rate};
+  var state=new StoredStatus{rewardTicks=rewardEnd.Ticks,label=reward,foodTicks=foodAt.Ticks,waterTicks=waterAt.Ticks,waterRate=waterRate,time=inventoryTime,rate=rate};
   if(supplies!=null){
    state.food=supplies.food;state.water=supplies.water;state.count=supplies.count;
    state.drinks=supplies.drinks;state.unknown=supplies.unknown;
@@ -281,6 +282,9 @@ return Regex.Replace(Recognize(z),@"\s","");}}
    if(v.food<0||v.food>100||v.water<0||v.water>100||v.foodTicks<=0||v.foodTicks>DateTime.UtcNow.Ticks)return;
    foodAt=new DateTime(v.foodTicks,DateTimeKind.Utc);
    rate=v.rate>=0&&v.rate<=100?v.rate:0;
+   waterAt=v.waterTicks>0&&v.waterTicks<=DateTime.UtcNow.Ticks?new DateTime(v.waterTicks,DateTimeKind.Utc):foodAt;
+   waterBaseAt=waterAt;waterBase=v.water;
+   waterRate=v.waterRate>=.01&&v.waterRate<=100?v.waterRate:0;
    inventoryTime=v.time??"";
    supplies=new Stock{food=v.food,water=v.water,count=v.count,drinks=v.drinks,unknown=v.unknown};
   }catch(Exception e){System.Diagnostics.Debug.WriteLine(e.Message);}
@@ -291,6 +295,15 @@ return Regex.Replace(Recognize(z),@"\s","");}}
    a.foodAt=DateTime.UtcNow.AddMinutes(-2);a.rate=.5;a.supplies=new Stock{food=67,water=84,count=12,drinks=4};a.SaveStatus();
    b.RestoreStatus();
    if(b.rewardEnd!=a.rewardEnd||b.reward!=a.reward||b.Food!=66||b.supplies.water!=84||b.supplies.count!=12)throw new Exception("HUD restore");
+   if(b.Water!=83)throw new Exception("legacy water");
+   b.waterBaseAt=DateTime.UtcNow.AddMinutes(-4);
+   b.ObserveWater(80);b.supplies.water=80;
+   if(Math.Abs(b.waterRate-1)>.01||b.Water!=80)throw new Exception("water estimate");
+   b.waterAt=DateTime.UtcNow.AddMinutes(-2.5);b.SaveStatus();a.RestoreStatus();
+   if(a.Water!=78||a.Food!=66||!a.FoodText.Contains("Вода 78%"))throw new Exception("water restore");
+   a.ObserveWater(95);a.supplies.water=95;
+   if(a.Water!=95||Math.Abs(a.waterRate-1)>.01)throw new Exception("water refill");
+   File.Delete(Path.Combine(Fish.folder,"water.csv"));
    File.Delete(a.StateFile);
   }
  }
@@ -312,7 +325,7 @@ return Regex.Replace(Recognize(z),@"\s","");}}
    catch(Exception e){Fish.RoadTrace("Инвентарь/F2 "+e.GetType().Name);}
    return delegate{
     Fish.ObserveMeter(dial||v!=null);if(Fish.RecordingDrive)RecordDrive(v,now);
-    if(bag!=null){ObserveFood(bag.food);supplies=bag;inventoryTime=DateTime.Now.ToString("HH:mm");}
+    if(bag!=null){ObserveFood(bag.food);ObserveWater(bag.water);supplies=bag;inventoryTime=DateTime.Now.ToString("HH:mm");}
     if(pass){rewardEnd=DateTime.UtcNow.AddSeconds(seconds);reward=level>0?"Ур. "+level:"Награда";}
     if(Fish.RecordingDrive){Invalidate();if(v!=null)SaveGarage();}
     if(bag!=null||pass)SaveStatus();
@@ -320,6 +333,30 @@ return Regex.Replace(Recognize(z),@"\s","");}}
   }
  }
 
+ DateTime waterAt,waterBaseAt;
+ int waterBase;
+ double waterRate;
+ double WaterSpeed{get{return waterRate>0?waterRate:rate>0?rate:.5;}}
+ internal int Water{get{return supplies==null?-1:Math.Max(0,supplies.water-(int)((DateTime.UtcNow-waterAt).TotalMinutes*WaterSpeed));}}
+ internal bool LowStock{get{return supplies!=null&&(Food<7||Water<7);}}
+ void ObserveWater(int water){
+  var now=DateTime.UtcNow;
+  double elapsed=(now-waterBaseAt).TotalMinutes;
+  bool reset=supplies==null||water>supplies.water||elapsed>60||elapsed<0;
+  bool measured=!reset&&water<waterBase&&elapsed>=1;
+  if(measured){
+   double sample=(waterBase-water)/elapsed;
+   waterRate=waterRate==0?sample:waterRate*.7+sample*.3;
+  }
+  if(reset||measured){waterBase=water;waterBaseAt=now;}
+  if(!reset&&!measured&&water==supplies.water&&Water==water)return;
+  waterAt=now;
+  try{
+   var file=Path.Combine(Fish.folder,"water.csv");
+   if(!File.Exists(file))File.WriteAllText(file,"UTC;WaterPercent;PercentPerMinute\r\n");
+   File.AppendAllText(file,now.ToString("o")+";"+water+";"+waterRate.ToString("F4",CultureInfo.InvariantCulture)+Environment.NewLine);
+  }catch(IOException){}catch(UnauthorizedAccessException){}
+ }
  DateTime foodAt;
  double rate;
  internal void ObserveFood(int food){
@@ -339,7 +376,7 @@ return Regex.Replace(Recognize(z),@"\s","");}}
   }catch(IOException){}catch(UnauthorizedAccessException){}
  }
  internal int Food{get{return supplies==null?-1:Math.Max(0,supplies.food-(int)((DateTime.UtcNow-foodAt).TotalMinutes*rate));}}
- internal string FoodText{get{return supplies==null?"Еда и вода · инвентарь (I)":"Еда "+Food+"%"+(rate>0?" ≈ "+(int)(Food/rate)+" мин":"")+"   Вода "+supplies.water+"%";}}
+ internal string FoodText{get{return supplies==null?"Еда и вода · инвентарь (I)":"Еда "+Food+"%"+(rate>0?" ≈ "+(int)(Food/rate)+" мин":"")+"   Вода "+Water+"% ≈ "+(int)(Water/WaterSpeed)+" мин";}}
  internal static int Countdown(double seconds){return ((int)Math.Ceiling(seconds)%3600+3600)%3600;}
  internal string RewardText{get{
   if(reward=="")return "Награда · откройте F2";
@@ -362,7 +399,7 @@ return Regex.Replace(Recognize(z),@"\s","");}}
   Set("distance",c==null?"Таблица машин · "+Fish.Shortcut(5):string.Format("Учтено {0:F2} км · {1:F1} мин · {2} л",c.km,c.seconds/60,c.used));
   var s=supplies;
   Set("stock",FoodText+(s==null?"":"\nЗапасы на "+inventoryTime+" · "+s.count+" порц. / "+s.drinks+(s.unknown?"+?":"")+" нап."));
-  Field("stock").Foreground=Food>=0&&Food<7?System.Windows.Media.Brushes.Salmon:System.Windows.Media.Brushes.White;
+  Field("stock").Foreground=LowStock?System.Windows.Media.Brushes.Salmon:System.Windows.Media.Brushes.White;
   Set("rewardLabel",RewardText);
   Set("hideKey",Fish.Shortcut(2));
  }
