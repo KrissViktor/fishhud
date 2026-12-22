@@ -38,6 +38,7 @@ export function startFeed(db){
   setTimeout(poll,1000)
  }
  return url=>{
+  if(url===null)return lookup.names?.()||[]
   const kind=url.pathname.slice(10),id=url.searchParams.get('id')
   if(!groups.includes(kind))return {}
   const status=sql('SELECT * FROM feed_status WHERE kind=?').get(kind)

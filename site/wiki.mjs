@@ -13,7 +13,7 @@ export function catalog(s){const a=parse(s),obj=i=>i<0?null:Array.isArray(a[i])?
 export async function collect(ids,read){
  const wanted=new Set(ids)
  const model=id=>id.split('-').filter((_,i)=>i!==2).join('-')
- const needed=new Set(ids.map(model)),found={},variants=new Map(),models=new Set()
+ const needed=new Set(ids.map(model)),found={},names=new Map(),variants=new Map(),models=new Set()
  for(const gender of ['male','female']){
   function key(v){
    const code=map[v.type]
@@ -23,6 +23,7 @@ export async function collect(ids,read){
    if(!Object.hasOwn(map,v.type))return
    const k=key(v)
    models.add(k)
+   for(const t of v.textures)if(t.name)names.set(gender+t.name,{name:t.name,id:[parseInt(map[v.type]),v.drawable,t.textureIndex,gender==='male'?0:1,+map[v.type].endsWith('p')].join('-')})
    if(!needed.has(k))return
    for(const t of v.textures){
     const id=k.split('-')
@@ -57,7 +58,7 @@ export async function collect(ids,read){
    for(const v of data.variants)if(v.slug.startsWith(gender+'-'))record(v)
   }
  }
- return {found,missingModel:ids.filter(id=>!models.has(model(id))).length}
+ return {found,names:[...names.values()],missingModel:ids.filter(id=>!models.has(model(id))).length}
 }
 
 if(workerData?.clothes){
@@ -71,11 +72,11 @@ if(workerData?.clothes){
 }
 
 export function startWiki(db,seed){
- let rows=seed,at=0
+ let rows=seed,at=0,names=[]
  if(existsSync(file)){
   try{
    const data=JSON.parse(readFileSync(file))
-   if(data.at&&Object.keys(data.rows).length){rows=data.rows;at=data.at}
+   if(data.at&&Object.keys(data.rows).length){rows=data.rows;names=data.names||[];at=names.length?data.at:0}
   }catch{console.warn('Wiki: using bundled catalog')}
  }
  function schedule(ms){
@@ -85,18 +86,18 @@ export function startWiki(db,seed){
   try{
    const clothes=db.prepare("SELECT id FROM feed_now WHERE kind='clothes'").all().map(r=>r.id)
    if(!clothes.length)return schedule(600000)
-   const {found,missingModel}=await new Promise((resolve,reject)=>{
+   const {found,missingModel,names:catalogNames}=await new Promise((resolve,reject)=>{
     const task=new Worker(new URL(import.meta.url),{workerData:{clothes}})
     task.once('message',resolve)
     task.once('error',reject)
     task.once('exit',code=>reject(Error('Wiki worker exited '+code)))
    })
    const count=Object.keys(found).length
-   if(!count||count<clothes.filter(id=>rows[id]).length*0.9)throw Error('Incomplete wiki snapshot')
-   const next={at:Date.now(),rows:found}
+   if(!catalogNames.length||!count||count<clothes.filter(id=>rows[id]).length*0.9)throw Error('Incomplete wiki snapshot')
+   const next={at:Date.now(),rows:found,names:catalogNames}
    writeFileSync(file+'.tmp',JSON.stringify(next))
    renameSync(file+'.tmp',file)
-   rows=found
+   names=catalogNames;rows=found
    console.log('Wiki updated',{count,missingModel,missingTexture:clothes.length-count-missingModel})
    schedule(day)
   }catch(e){
@@ -105,5 +106,7 @@ export function startWiki(db,seed){
   }
  }
  schedule(Math.min(day,Math.max(1000,at+day-Date.now())))
- return id=>Object.hasOwn(rows,id)?rows[id]:null
+ const lookup=id=>Object.hasOwn(rows,id)?rows[id]:null
+ lookup.names=()=>names
+ return lookup
 }

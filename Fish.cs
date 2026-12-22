@@ -747,7 +747,7 @@ partial class Fish {
        if(PurgeShots(false)!=1||File.Exists(old)||!File.Exists(recent))throw new Exception("retention");
        if(PurgeShots(true)!=2||File.Exists(receipt)||!File.Exists(Path.ChangeExtension(receipt,"trip")))throw new Exception("cache");
        File.Delete(Path.ChangeExtension(receipt,"trip"));Directory.Delete(cacheDir);
-       TestThemes();CheckCards(args.Contains("--cards"));
+       TestThemes();CheckLayout();CheckCards(args.Contains("--cards"));
        foreach(int density in new[]{0,2,1}){
         layout.density=density;layout.reverse=density==2;
         Decorate(hud);Decorate(driver.ExistingCard);

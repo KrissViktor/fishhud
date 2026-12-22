@@ -93,7 +93,8 @@ partial class Fish {
    Application.Current.Shutdown();
   }catch(Exception ex){MessageBox.Show(w,ex.Message,"Ошибка удаления");}
  }
- static Window Settings(){
+ static Window Settings(){Action save;return Settings(out save);}
+ static Window Settings(out Action commitLayout){
   var w=Layer(@"<ScrollViewer Name='scroll' VerticalScrollBarVisibility='Auto'><StackPanel>
 <TextBlock FontSize='22' FontWeight='SemiBold'>Настройки FishHUD</TextBlock>
 <TextBlock Margin='0,14,0,5'>Тема оверлея</TextBlock>
@@ -138,7 +139,7 @@ partial class Fish {
 <Button Name='removeHud' Margin='0,6,0,0' Background='{DynamicResource HudAction}' Foreground='#FFBDBD'>Удалить оверлей</Button>
 </StackPanel></ScrollViewer>",445,false);
   Get<ScrollViewer>(w,"scroll").MaxHeight=Math.Max(200,SystemParameters.WorkArea.Height-80);
-  Options(w);var picker=Get<ComboBox>(w,"themeChoice");
+  var saveLayout=Options(w);commitLayout=saveLayout;var picker=Get<ComboBox>(w,"themeChoice");
   picker.ItemsSource=ThemeNames;
   picker.SelectedIndex=theme;
   int savedTheme=theme;
@@ -195,7 +196,7 @@ partial class Fish {
     MessageBox.Show(w,"Укажите игровой ник и статик персонажа.");return;
    }
    if(MessageBox.Show(w,"Отправить на majestic.vikserver.ru ник "+name+", статик #"+id+" и код ПК? После одобрения этот ПК подключится автоматически.","Регистрация",MessageBoxButton.YesNo)!=MessageBoxResult.Yes)return;
-   try{((Action)Get<Button>(w,"ok").Tag)();StoreProfile(name,id);await Registration(name,id);if(w.IsVisible)refresh();}
+   try{StoreProfile(name,id);await Registration(name,id);if(w.IsVisible)refresh();}
    catch(Exception ex){MessageBox.Show(ex.Message);}
   };
   Get<Button>(w,"ok").Click+=async delegate{
@@ -219,7 +220,7 @@ partial class Fish {
     }
     BindKeys(choices.Select(b=>int.Parse(b.SelectedItem.ToString().Substring(1))).ToArray(),true);
     StoreProfile(name,id);
-    WriteTheme(theme);savedTheme=theme;
+    saveLayout();WriteTheme(theme);savedTheme=theme;
     seenId="";seenCount=0;nextId=DateTime.MinValue;
     if(ready){
      bool stop=enabled&&sync.IsChecked!=true;

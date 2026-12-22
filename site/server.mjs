@@ -387,6 +387,14 @@ const server=createServer(async(req,res)=>{
    (SELECT json_extract(h.body,'$.averagePrice') FROM feed_history h
     WHERE h.kind=f.kind AND h.id=f.id AND h.at<=? ORDER BY h.at DESC LIMIT 1) AS prior
    FROM feed_now f WHERE f.kind IN ('items','clothes','vehicles')`).all(Date.now()-7*86400000)
+  if(body.includeWiki){
+   const key=q=>q.id.split('-')[3]+q.name.toLowerCase().replaceAll('ё','е')
+   const priced=new Set(quotes.filter(q=>q.kind==='clothes').map(key))
+   for(const row of external(null))if(!priced.has(key(row))){
+    priced.add(key(row))
+    quotes.push({...row,kind:'wiki'})
+   }
+  }
   return send(200,quotes)
  }
  if(path==='/check-static'){

@@ -232,7 +232,7 @@ partial class Fish {
   else if(closedAt==DateTime.MinValue)closedAt=now;
   if(!waiting&&driver.session==0&&!requested&&current==null&&(now-lastMeter).TotalSeconds>8&&
    ((now-lastAction).TotalMinutes>=15||(mode==0&&closedAt!=DateTime.MinValue&&(now-closedAt).TotalMinutes>=4&&(now-lastAction).TotalMinutes>=4))){
-   if(idle==null)idle=Card(@"<TextBlock Name='idleTitle' Foreground='{DynamicResource HudButtonFill}' FontWeight='Bold'/><TextBlock Name='idleInfo' TextWrapping='Wrap' Margin='0,6,0,0' FontSize='12'/>");
+   if(idle==null)idle=Card(@"<TextBlock Name='idleTitle' Foreground='{DynamicResource HudButtonFill}' FontWeight='Bold'/><TextBlock Name='idleInfo' TextWrapping='Wrap' Margin='0,6,0,0' FontSize='12'/><TextBlock Name='idleDetail' Margin='0,7,0,0' Foreground='{DynamicResource HudSecondary}' FontSize='12'>Автопоиск активности включён</TextBlock>");
    waiting=true;ApplyVisibility();
   }
   if(waiting){

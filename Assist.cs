@@ -51,9 +51,9 @@ partial class Fish {
   foreach(UIElement child in box.Children){
    var f=child as FrameworkElement;if(f==null)continue;
    if(f.Name=="driveCountdown"||f.Name=="offers"||f.Name=="tripBlock")continue;
-   bool hide=(layout.density==0&&(f is Border||new[]{"keys","auto","distance","paid","help","odometerLabel","clockHint"}.Contains(f.Name)))
+   bool hide=(layout.density==0&&(f is Border||new[]{"spread","keys","auto","distance","paid","help","odometerLabel","clockHint"}.Contains(f.Name)))
     ||(!layout.footer&&(f.Name=="supplies"||f.Name=="stock"||f.Name=="rewardLabel"))
-    ||(layout.density!=2&&(f.Name=="trend"||f.Name=="detailDrive"||f.Name=="detailFish"));
+    ||(layout.density!=2&&(f.Name=="tradeInfo"||f.Name=="idleDetail"||f.Name=="trend"||f.Name=="detailDrive"||f.Name=="detailFish"));
    f.Visibility=hide?Visibility.Collapsed:Visibility.Visible;
   }
   var trip=Get<StackPanel>(w,"tripBlock");
@@ -76,7 +76,14 @@ partial class Fish {
   double max=Math.Max(1,data.Max());
   line.Points=new PointCollection(data.Select((v,i)=>new Point(1+272d*i/(data.Length-1),23-21*v/max)));
  }
- static void Options(Window w){
+ static void ApplyLayout(Layout value){
+  layout=value;
+  foreach(var card in new[]{hud,idle,driver==null?null:driver.ExistingCard,dealer,rankingCard})Decorate(card);
+  if(hud!=null)Refresh();
+ }
+ static Action Options(Window w){
+  Layout saved=layout;
+  w.Closed+=delegate{ApplyLayout(saved);};
   var draft=new JavaScriptSerializer().Deserialize<Layout>(new JavaScriptSerializer().Serialize(layout));
   var d=Get<ComboBox>(w,"density");d.ItemsSource=new[]{"Компактный","Стандартный","Расширенный"};d.SelectedIndex=draft.density;
   var scale=Get<Slider>(w,"scale");scale.Value=draft.scale;
@@ -85,6 +92,15 @@ partial class Fish {
   var rev=Get<CheckBox>(w,"reverse");rev.IsChecked=draft.reverse;
   var foot=Get<CheckBox>(w,"footer");foot.IsChecked=draft.footer;
   var orders=Get<CheckBox>(w,"assist");orders.IsChecked=draft.extras;
+  Action preview=delegate{
+   if(d.SelectedIndex<0)return;
+   draft.density=d.SelectedIndex;draft.opacity=(int)alpha.Value;draft.scale=(int)scale.Value;
+   draft.reverse=rev.IsChecked==true;draft.footer=foot.IsChecked==true;draft.extras=orders.IsChecked==true;
+   ApplyLayout(draft);
+  };
+  d.SelectionChanged+=delegate{preview();};
+  scale.ValueChanged+=delegate{preview();};alpha.ValueChanged+=delegate{preview();};
+  rev.Click+=delegate{preview();};foot.Click+=delegate{preview();};
   var diag=FieldOf(w,"diag");
   Get<Button>(w,"locate").Click+=delegate{
    var v=Layer("<TextBlock FontWeight='Bold' Foreground='{DynamicResource HudAccent}'>Переместите панель мышью</TextBlock><TextBlock Margin='0,10'>Отпустите, чтобы закрепить</TextBlock>",HudWidth,false);
@@ -92,10 +108,10 @@ partial class Fish {
    try{v.WindowStartupLocation=WindowStartupLocation.Manual;Decorate(v);v.Show();Place(v);}finally{layout=prev;}
    v.MouseLeftButtonDown+=delegate{v.DragMove();var a=SystemParameters.WorkArea;
     draft.x=Math.Max(0,Math.Min(1,(v.Left-a.Left)/Math.Max(1,a.Width-v.ActualWidth)));
-    draft.y=Math.Max(0,Math.Min(1,(v.Top-a.Top)/Math.Max(1,a.Height-v.ActualHeight)));v.Close();};
+    draft.y=Math.Max(0,Math.Min(1,(v.Top-a.Top)/Math.Max(1,a.Height-v.ActualHeight)));v.Close();preview();};
    w.Closed+=delegate{v.Close();};
   };
-  Get<Button>(w,"resetLayout").Click+=delegate{draft.x=-1;draft.y=.5;scale.Value=alpha.Value=100;d.SelectedIndex=1;foot.IsChecked=orders.IsChecked=true;rev.IsChecked=false;};
+  Get<Button>(w,"resetLayout").Click+=delegate{draft.x=-1;draft.y=.5;scale.Value=alpha.Value=100;d.SelectedIndex=1;foot.IsChecked=orders.IsChecked=true;rev.IsChecked=false;preview();};
   var zone=Get<ComboBox>(w,"zone");zone.ItemsSource=new[]{"Список заказов","Карточка у курсора","Спидометр","Игровой чат"};zone.SelectedIndex=0;
   Action<double[]> set=a=>{if(zone.SelectedIndex==0)draft.offers=a;else if(zone.SelectedIndex==1)draft.hover=a;else if(zone.SelectedIndex==2)draft.gauge=a;else draft.chat=a;};
   Get<Button>(w,"resetZone").Click+=delegate{set(null);};
@@ -108,13 +124,14 @@ partial class Fish {
   };
   var timer=new System.Windows.Threading.DispatcherTimer{Interval=TimeSpan.FromSeconds(1)};
   timer.Tick+=delegate{refresh();};w.Loaded+=delegate{refresh();timer.Start();};w.Closed+=delegate{timer.Stop();};
-  Get<Button>(w,"ok").Tag=new Action(delegate{
+  return delegate{
    if(!int.TryParse(fuel.Text,out draft.price)||draft.price<0||draft.price>100000)throw new Exception("Цена литра от 0 до 100 000");
    draft.density=d.SelectedIndex;draft.opacity=(int)alpha.Value;draft.scale=(int)scale.Value;
    draft.reverse=rev.IsChecked==true;draft.footer=foot.IsChecked==true;draft.extras=orders.IsChecked==true;
-   File.WriteAllText(LayoutFile,new JavaScriptSerializer().Serialize(draft));layout=draft;
-   foreach(var card in new[]{hud,idle,driver==null?null:driver.ExistingCard,dealer,rankingCard})Decorate(card);
-  });
+   File.WriteAllText(LayoutFile+".tmp",new JavaScriptSerializer().Serialize(draft));
+   if(File.Exists(LayoutFile))File.Replace(LayoutFile+".tmp",LayoutFile,null);else File.Move(LayoutFile+".tmp",LayoutFile);
+   saved=draft;ApplyLayout(saved);
+  };
  }
  static void SelectZone(Window owner,Action<double[]> set,int index){
   var area=GameArea(FindGame());
@@ -196,7 +213,7 @@ partial class Overlay {
 partial class Fish {
  static Window dealer,rankingCard;
  public class ItemQuote {
-  public string id,name,kind;
+  public string id,name,kind,normalized;
   public double? avg,low,high,prior;
   public long sold,at;
  }
@@ -209,8 +226,12 @@ partial class Fish {
   if(string.IsNullOrEmpty(key)){quoteStatus="Нужна регистрация на сайте";return;}
   fetching=true;
   try{
-   var data=await Task.Run(()=>new JavaScriptSerializer{MaxJsonLength=16000000}.Deserialize<ItemQuote[]>(Send("/trade-quotes",new {})));
-   if(data==null||data.Length==0)throw new Exception();
+   var data=await Task.Run(delegate{
+    var rows=new JavaScriptSerializer{MaxJsonLength=16000000}.Deserialize<ItemQuote[]>(Send("/trade-quotes",new {includeWiki=true}));
+    if(rows==null||rows.Length==0)throw new Exception();
+    foreach(var row in rows)row.normalized=Norm(row.name);
+    return rows;
+   });
    quotes=data;nextQuotes=DateTime.UtcNow.AddMinutes(5);quoteStatus="Наведите курсор на предмет";
   }catch{quoteStatus="Нет связи с каталогом";quotes=new ItemQuote[0];nextQuotes=DateTime.UtcNow.AddSeconds(30);}
   finally{fetching=false;}
@@ -218,9 +239,67 @@ partial class Fish {
  static string Norm(string s){return Regex.Replace((s??"").ToLowerInvariant().Replace('ё','е'),@"[^\p{L}\d]","");}
  static ItemQuote[] MatchQuotes(string raw,ItemQuote[] all){
   var s=Norm(raw);string gender=s.Contains("длямуж")?"0":s.Contains("дляжен")?"1":"";
-  var matches=all.Where(q=>q.name!=null&&!q.name.StartsWith("#")&&(q.kind!="clothes"||gender==""||q.id.Split('-').ElementAtOrDefault(3)==gender))
-   .Select(q=>new{q,n=Norm(q.name)}).Where(x=>x.n.Length>=3&&s.Contains(x.n)).OrderByDescending(x=>x.n.Length).ToArray();
-  return matches.Length==0?new ItemQuote[0]:matches.TakeWhile(x=>x.n.Length==matches[0].n.Length).Select(x=>x.q).ToArray();
+  var matches=all.Where(q=>q.name!=null&&!q.name.StartsWith("#")&&(q.kind!="clothes"&&q.kind!="wiki"||gender==""||q.id.Split('-').ElementAtOrDefault(3)==gender))
+   .Select(q=>new{q,n=q.normalized??Norm(q.name)}).Where(x=>x.n.Length>=3&&s.Contains(x.n)).OrderByDescending(x=>x.n.Length).ToArray();
+  if(matches.Length==0)return new ItemQuote[0];
+  var best=matches.TakeWhile(x=>x.n.Length==matches[0].n.Length).Select(x=>x.q).ToArray();
+  var market=best.Where(q=>q.kind!="wiki").ToArray();
+  var sold=market.Where(q=>q.sold>0&&q.avg>0).ToArray();
+  if(sold.Length>0)return sold;
+  return market.Length>0?market:best.Where(q=>q.kind=="wiki").ToArray();
+ }
+ static string Category(string s){
+  if(s.StartsWith("нашивки"))return "10:0";
+  if(s.StartsWith("уши")||s.StartsWith("серьги"))return "2:1";
+  if(s.StartsWith("майки"))return "8:0";
+  if(s.StartsWith("перчатки"))return "3:0";
+  if(s.StartsWith("аксессуары"))return "7:0";
+  if(s.StartsWith("маски"))return "1:0";
+  if(s.StartsWith("головныеуборы"))return "0:1";
+  if(s.StartsWith("очки"))return "1:1";
+  if(s.StartsWith("рюкзаки"))return "5:0";
+  if(s.StartsWith("обувь"))return "6:0";
+  if(s.StartsWith("штаны"))return "4:0";
+  if(s.StartsWith("верхняяодежда"))return "11:0";
+  return "";
+ }
+ static string Slot(ItemQuote q){
+  var parts=q.id.Split('-');return parts.Length==5?parts[0]+":"+parts[4]:"";
+ }
+ static string SlotName(string slot){
+  switch(slot){
+   case "0:1":return "Головные уборы";case "1:1":return "Очки";case "2:1":return "Уши / серьги";
+   case "6:1":return "Часы";case "7:1":return "Браслеты";case "1:0":return "Маски";case "3:0":return "Перчатки";
+   case "4:0":return "Штаны";case "5:0":return "Рюкзаки";case "6:0":return "Обувь";case "7:0":return "Аксессуары";
+   case "8:0":return "Майки";case "10:0":return "Нашивки";case "11:0":return "Верхняя одежда";default:return "Слот "+slot;
+  }
+ }
+ static string SlotPrices(ItemQuote[] items){
+  return string.Join("\n",items.GroupBy(Slot).OrderByDescending(g=>g.Sum(x=>x.sold)).Select(g=>{
+   var low=g.Min(x=>x.avg.Value);var high=g.Max(x=>x.avg.Value);
+   return SlotName(g.Key)+"   $"+low.ToString("N0")+(low==high?"":" – $"+high.ToString("N0"))+"   ·   "+g.Sum(x=>x.sold);
+  }));
+ }
+ static readonly Regex Colours=new Regex(@"^(?<colour>(?:(?:светло|темно|ярко|бледно|нежно|черно|бело|красно|серо|сине|зелено|желто|розово|коричнево|золотисто|фиолетово|оранжево|голубо)-)*(?:черн|бел|сер|красн|син|голуб|зелен|желт|золот|золотист|оранжев|бордов|розов|фиолетов|коричнев|бежев|бирюзов|серебрист|серебрян|сиренев|салатов|кремов|песочн|оливков|малинов|лилов|мятн|пурпурн)(?:ый|ий|ой|ая|яя|ое|ее|ые|ие)) +(?<model>.+)$",RegexOptions.Compiled);
+ static Match Colour(string name){return Colours.Match(name.ToLowerInvariant().Replace('ё','е').Replace('‑','-'));}
+ static string Alternatives(ItemQuote q,string raw,ItemQuote[] all){
+  if(q==null||q.kind!="clothes"&&q.kind!="wiki"||q.sold>0&&q.avg>0)return "";
+  var source=Colour(q.name);if(!source.Success)return "";
+  var category=Category(Norm(raw));
+  if(category==""){if(q.kind=="wiki")return "";category=Slot(q);}
+  var sex=q.id.Split('-')[3];
+  var groups=all.Where(x=>x.kind=="clothes"&&x.sold>0&&x.avg>0&&Slot(x)==category&&x.id.Split('-')[3]==sex)
+   .Select(x=>new{quote=x,match=Colour(x.name)}).Where(x=>x.match.Success&&x.match.Groups["model"].Value==source.Groups["model"].Value)
+   .GroupBy(x=>x.match.Groups["colour"].Value).Where(g=>g.Key!=source.Groups["colour"].Value)
+   .OrderByDescending(g=>g.Sum(x=>x.quote.sold)).ThenBy(g=>g.Key).ToList();
+  if(groups.Count==0)return "";
+  var lines=new List<string>{"Другие цвета · средняя цена / продажи"};
+  foreach(var g in groups.Take(layout.density==0?2:layout.density==1?4:8)){
+   var low=g.Min(x=>x.quote.avg.Value);var high=g.Max(x=>x.quote.avg.Value);
+   lines.Add(char.ToUpper(g.Key[0])+g.Key.Substring(1)+"   $"+low.ToString("N0")+(low==high?"":" – $"+high.ToString("N0"))+"   ·   "+g.Sum(x=>x.quote.sold));
+  }
+  if(lines.Count-1<groups.Count)lines.Add("Ещё цветов   "+(groups.Count-lines.Count+1));
+  return string.Join("\n",lines);
  }
  static RectI Tooltip(Bitmap b,int x,int y,int width){
   int pad=Math.Max(4,width/32);
@@ -248,7 +327,7 @@ partial class Fish {
   int scale=Math.Max(1,(int)Math.Round(700d/r.Width));
   var top=r;top.Height=Math.Min(r.Height,(int)(r.Width*.34));
   string raw=Read(b,top,scale,true);
-  if(top.Height<r.Height){int h=Math.Min(r.Height-top.Height,r.Width/7);raw+=" "+Read(b,new RectI(r.X,r.Bottom-h,r.Width,h),scale,true);}
+  if(top.Height<r.Height){int h=Math.Min(r.Height,r.Width/7);raw+=" "+Read(b,new RectI(r.X,r.Bottom-h,r.Width,h),scale,true);}
   return raw;
  }
  class Offer{
@@ -335,6 +414,20 @@ partial class Fish {
    using(var b=new Bitmap(args[2])){
     var r=Tooltip(b,64,60,624);
     var raw=ReadTip(b,r);File.AppendAllText("assist.log",r+" "+raw);
+    if(Norm(raw).StartsWith("майки")){
+     string name="Черно-золотая двойная кобура с переливающимися элементами";
+     var rows=new[]{
+      new ItemQuote{kind="wiki",name=name,id="7-2158-0-0-0"},
+      new ItemQuote{kind="clothes",name=name.Replace("Черно-золотая","Желтая"),id="8-2164-4-0-0",sold=1,avg=400},
+      new ItemQuote{kind="clothes",name=name.Replace("Черно-золотая","Желтая"),id="8-2164-5-0-0",sold=2,avg=500},
+      new ItemQuote{kind="clothes",name=name.Replace("Черно-золотая","Белая"),id="7-2159-0-0-0",sold=1,avg=600},
+      new ItemQuote{kind="clothes",name=name.Replace("Черно-золотая","Синяя"),id="8-2141-0-1-0",sold=1,avg=700}
+     };
+     var hit=MatchQuotes(raw,rows).Single();
+     var variants=Alternatives(hit,raw,rows);File.AppendAllText("assist.log","\n"+variants);
+     if(hit!=rows[0]||!variants.Contains("400 – $500")||variants.Contains("600")||variants.Contains("700"))throw new Exception("category");
+     return 0;
+    }
     var matches=MatchQuotes(raw,new[]{"0","1"}.Select(g=>new ItemQuote{id="3-2134-1-"+g+"-0",kind="clothes",name="Черные закрытые перчатки с белыми вставками"}).ToArray());
     if(matches.Length!=1||matches[0].id!="3-2134-1-0-0")throw new Exception("gloves");
    }
@@ -349,24 +442,36 @@ partial class Fish {
    dealer=Card(@"<DockPanel><TextBlock DockPanel.Dock='Right' Name='dealerVersion' FontSize='11' Foreground='{DynamicResource HudVersion}'/><TextBlock FontWeight='Bold' Foreground='{DynamicResource HudAccent}'>◇   ПЕРЕКУП</TextBlock></DockPanel>
 <TextBlock Name='product' TextWrapping='Wrap' Margin='0,9,0,0' FontWeight='SemiBold'/>
 <TextBlock Name='average' FontSize='22' TextWrapping='Wrap' FontWeight='SemiBold' Foreground='{DynamicResource HudAmount}'/>
-<TextBlock Name='spread' TextWrapping='Wrap' FontSize='12' Foreground='{DynamicResource HudSecondary}'/>
-<TextBlock Name='stock' TextWrapping='Wrap' FontSize='12' Margin='0,8,0,0'/>");
+<TextBlock Name='tradeInfo' Foreground='{DynamicResource HudAccent}' FontSize='12' Margin='0,4' TextWrapping='Wrap'/><TextBlock Name='spread' TextWrapping='Wrap' FontSize='12' Foreground='{DynamicResource HudSecondary}'/>
+<TextBlock Name='variants' TextWrapping='Wrap' LineHeight='20' FontSize='13' Foreground='{DynamicResource HudAccent}'/><TextBlock Name='stock' TextWrapping='Wrap' FontSize='12' Margin='0,8,0,0'/>");
    FieldOf(dealer,"dealerVersion").Text=VersionLabel;
   }
   if(!testAssist){FetchQuotes();DisplayQuote(null);dealer.Show();}
  }
- static void DisplayQuote(ItemQuote[] matches){
-  var q=matches!=null&&matches.Length==1?matches[0]:null;
+ static void DisplayQuote(ItemQuote[] matches,string raw=""){
+  bool grouped=matches!=null&&matches.Length>1&&matches.All(x=>x.kind=="clothes"&&x.avg>0&&x.sold>0&&Norm(x.name)==Norm(matches[0].name)&&x.id.Split('-')[3]==matches[0].id.Split('-')[3]);
+  var q=matches!=null&&(matches.Length==1||grouped)?matches[0]:null;
   FieldOf(dealer,"product").Text=q!=null?q.name:matches==null?quoteStatus:matches.Length>1?"Несколько вариантов · уточните предмет":"Предмет не найден";
   bool ok=q!=null&&q.sold>0&&q.avg>0;
-  FieldOf(dealer,"average").Text=ok?"$"+q.avg.Value.ToString("N0")+"  в среднем":q==null?"":"Нет продаж";
+  FieldOf(dealer,"average").Text=ok?"$"+q.avg.Value.ToString("N0")+"  в среднем":q==null?"":q.kind=="wiki"?"Нет цены на RU9":"Нет продаж";
+  FieldOf(dealer,"tradeInfo").Text=q==null?"Поиск по названию и полу персонажа":q.kind=="wiki"?"В каталоге продаж нет этой расцветки":"ID "+q.id;
   string note="";
-  if(q!=null){
+  if(q!=null&&q.kind=="wiki")note="Majestic Wiki · точная расцветка";
+  else if(q!=null){
    if(ok)note=string.Format("{0:N0} – {1:N0} $   ·   Продано {2}\n",q.low,q.high,q.sold);
    if(ok&&q.prior>0)note+="За неделю   "+(100*(q.avg.Value/q.prior.Value-1)).ToString("+0.0;-0.0;0")+"%   ·   ";
    note+="RU9   "+new DateTime(1970,1,1,0,0,0,DateTimeKind.Utc).AddMilliseconds(q.at).ToLocalTime().ToString("dd.MM HH:mm");
   }
   FieldOf(dealer,"spread").Text=note;
+  var variants=FieldOf(dealer,"variants");
+  if(grouped){
+   FieldOf(dealer,"average").Text="Цены по слотам";
+   FieldOf(dealer,"tradeInfo").Text="RU9 · "+matches.Length+" вариантов";
+   FieldOf(dealer,"spread").Text="Средняя цена / продажи";
+  }else if(ok&&q.kind=="clothes")FieldOf(dealer,"spread").Text=SlotName(Slot(q))+"  ·  "+note;
+  variants.Text=grouped?SlotPrices(matches):Alternatives(q,raw,quotes);
+  variants.Visibility=variants.Text==""?Visibility.Collapsed:Visibility.Visible;
+  FieldOf(dealer,"average").FontSize=variants.Text==""?22:16;
   FieldOf(dealer,"stock").Text=driver.Footer;
   if(matches==null)Place(dealer);
  }
@@ -390,11 +495,11 @@ partial class Fish {
    var r=Tooltip(b,x,y,z==null?(int)(b.Height*.289):(int)(b.Width*z[2]));
    if(r.IsEmpty&&z!=null){r=Zone(b,z);r.X=x-r.Width/2;r.Y=y-r.Height/2;r.Intersect(new RectI(0,0,b.Width,b.Height));}
    if(r.Width<60||r.Height<25)return null;
-   var matches=MatchQuotes(ReadTip(b,r),quotes);
+   string raw=ReadTip(b,r);var matches=MatchQuotes(raw,quotes);
    return delegate{
     if(mode!=3||hidden||phoneOpen||Moved(p)||!Game()||dealer==null||panel!=null)return;
     hoverAt=DateTime.UtcNow;cursorAt=p;lastHelp="Карточка · "+Age(hoverAt);
-    DisplayQuote(matches);dealer.UpdateLayout();
+    DisplayQuote(matches,raw);dealer.UpdateLayout();
     var dpi=PresentationSource.FromVisual(dealer);if(dpi==null)return;
     var m=dpi.CompositionTarget.TransformFromDevice;
     double left=(a.Left+r.Left*a.Width/b.Width)*m.M11,right=(a.Left+r.Right*a.Width/b.Width)*m.M11;
@@ -422,11 +527,29 @@ partial class Fish {
   var line=Norm(Read(b,r,1,true));
   return (line.Contains("карта")||line.Contains("map"))&&(line.Contains("настройки")||line.Contains("settings")||line.Contains("игра")||line.Contains("информация"));
  }
+ static void CheckLayout(){
+  try{
+   Action save;var w=Settings(out save);
+   var choice=Get<ComboBox>(w,"density");
+   choice.SelectedIndex=0;
+   if(layout.density!=0||Get<Grid>(hud,"keys").Visibility!=Visibility.Collapsed)throw new Exception("compact preview");
+   choice.SelectedIndex=2;
+   if(layout.density!=2||FieldOf(hud,"detailFish").Visibility!=Visibility.Visible)throw new Exception("expanded preview");
+   save();w.Close();
+   layout=new Layout();LoadLayout();w=Settings();
+   if(Get<ComboBox>(w,"density").SelectedIndex!=2)throw new Exception("layout reload");
+   Get<ComboBox>(w,"density").SelectedIndex=0;w.Close();
+   if(layout.density!=2)throw new Exception("layout cancel");
+   var prices=new[]{"7","10"}.Select(slot=>new ItemQuote{kind="clothes",name="Черная кобура",id=slot+"-100-0-0-0",sold=1,avg=300}).ToArray();
+   var hits=MatchQuotes("Майки Черная кобура Для мужчин",prices);
+   if(hits.Length!=2||!SlotPrices(hits).Contains("Нашивки"))throw new Exception("cross-slot lookup");
+  }finally{File.Delete(LayoutFile);ApplyLayout(new Layout());}
+ }
  static void CheckCards(bool render){
   testAssist=true;
   try{
    ShowDealer(true);
-   DisplayQuote(new[]{new ItemQuote{name="Черные закрытые перчатки с белыми вставками",avg=3500000,low=2000000,high=5000000,sold=15,at=(long)(DateTime.UtcNow-new DateTime(1970,1,1)).TotalMilliseconds}});
+   DisplayQuote(new[]{new ItemQuote{name="Черные закрытые перчатки с белыми вставками",avg=3500000,prior=3400000,low=2000000,high=5000000,sold=15,at=(long)(DateTime.UtcNow-new DateTime(1970,1,1)).TotalMilliseconds}});
    for(int i=0;i<3;i++){
     PreviewTheme(i);layout.density=i;layout.scale=i==2?140:100;
     Rank(new List<Offer>{new Offer{title="Автозапчасти",pay=10945,pickup=1.9,route=3.95},new Offer{title="Эко-дизель",pay=9730,pickup=1.6,route=5.4}});
