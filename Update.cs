@@ -6,7 +6,7 @@ using System.Diagnostics;
 using System.Security.Cryptography;
 using System.Windows;
 using System.Reflection;
-[assembly: AssemblyVersion("6.7.0.0")]
+[assembly: AssemblyVersion("6.7.1.0")]
 partial class Fish {
  static readonly Version Build=Assembly.GetExecutingAssembly().GetName().Version;
  const string Source="https://raw.githubusercontent.com/KrissViktor/fishhud/main/";

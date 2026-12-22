@@ -14,6 +14,7 @@ partial class Fish {
  }
  static volatile int scanGeneration;
  static string scanFrame,scanPending;
+ static int listingCardCount;
  static List<Listing> lastListings=new List<Listing>();
  static List<Listing> ReadListings(Bitmap b,bool test,int generation){
   var rows=new List<Listing>();
@@ -57,9 +58,9 @@ partial class Fish {
    if(test)File.AppendAllText("listings.log",name+" | "+raw+"\n");
    int price;
    if(!Regex.IsMatch(raw,@"^\$[1-9]\d{0,8}$")||!int.TryParse(raw.Substring(1),out price)||Norm(name).Length<2||name.Length>90)continue;
-   rows.Add(new Listing{name=name,price=price,mark=new PointF((l+x(565))/(float)b.Width,(y+px(48))/(float)b.Height)});
+   rows.Add(new Listing{name=name,price=price,mark=new PointF((l+x(565))/(float)b.Width,(y+px(98))/(float)b.Height)});
   }
-  if(!test&&generation==scanGeneration){scanFrame=frame;lastListings=rows;}
+  if(!test&&generation==scanGeneration){listingCardCount=cards.Count;scanFrame=frame;lastListings=rows;}
   return rows;
  }
  static Dictionary<string,byte[]> listingDigits;
@@ -68,7 +69,7 @@ partial class Fish {
    listingDigits=new System.Web.Script.Serialization.JavaScriptSerializer().Deserialize<Dictionary<string,string>>(reader.ReadToEnd()).ToDictionary(p=>p.Key,p=>Convert.FromBase64String(p.Value));
   var a=new byte[w,h];
   for(int i=0;i<w;i++)for(int j=0;j<h;j++)a[i,j]=b.GetPixel(x+i,y+j).G;
-  foreach(int threshold in new[]{145,170,195,120,155,185,205,215,135,110}){
+  foreach(int threshold in new[]{145,170,195,120,155,185,205,215,135,110,160,165,175,180,190,200,220,225,230,235,240}){
    string result="";
    for(int i=0;i<w;i++){
     int l=i,t=h,d=-1;
@@ -78,6 +79,13 @@ partial class Fish {
      if(!lit)break;
     }
     if(d<0)continue;
+    // At small scales adjacent glyphs can touch. Split at the thinnest column.
+    if(i<w&&i-l>h*.49&&h<=42){
+     int cut=Enumerable.Range(l+(int)(h*.27),(int)(h*.14)).OrderBy(col=>Enumerable.Range(0,h).Count(j=>a[col,j]>threshold)).First();
+     i=cut;
+     t=h;d=-1;
+     for(int col=l;col<i;col++)for(int j=0;j<h;j++)if(a[col,j]>threshold){t=Math.Min(t,j);d=Math.Max(d,j);}
+    }
     if(i==w||d-t<h*.25||i-l>h*.43){result="";break;}
     var sample=new byte[192];
     for(int u=0;u<12;u++)for(int v=0;v<16;v++)
@@ -114,7 +122,23 @@ partial class Fish {
  static Dictionary<string,int> listingQueue=new Dictionary<string,int>();
  static Dictionary<string,int> savedListings=new Dictionary<string,int>();
  static Dictionary<string,DateTime> listingTimes=new Dictionary<string,DateTime>();
- static string ListingKey(string name){return name.ToLowerInvariant().Replace('ё','е').Trim();}
+ static string ListingKey(string name){
+  string clean=Regex.Replace(name.ToLowerInvariant().Replace('ё','е').Trim(),@"\s+"," ");
+  clean=Regex.Replace(clean,@"(?<!\S)з(?=\s*уровня\b)","3");
+  return Regex.Replace(clean,"[«»“”„‟\"]","\"");
+ }
+ static bool ResolveListing(string name,out string id){
+  string key=ListingKey(name);
+  if(listingCatalog.TryGetValue(key,out id))return true;
+  string prefix=key.TrimEnd('.','…',' ');
+  if(prefix.Length<16||prefix==key&&key.Length<26)return false;
+  foreach(var entry in listingCatalog){
+   if(!entry.Key.StartsWith(prefix,StringComparison.Ordinal))continue;
+   if(id!=null&&id!=entry.Value){id=null;return false;}
+   id=entry.Value;
+  }
+  return id!=null;
+ }
  static async void LoadListingCatalog(){
   if(listingCatalog!=null||listingLoading||DateTime.UtcNow<catalogRetry||string.IsNullOrEmpty(key))return;
   listingLoading=true;
@@ -127,7 +151,7 @@ partial class Fish {
     int price;
     if(fields.Length==2&&int.TryParse(fields[1],out price))savedListings[fields[0]]=price;
    }
-   listingCatalog=catalog;
+   listingCatalog=catalog.GroupBy(p=>ListingKey(p.Key)).Where(g=>g.Count()==1).ToDictionary(g=>g.Key,g=>g.First().Value);
   }catch(Exception){catalogRetry=DateTime.UtcNow.AddSeconds(15);}
   finally{listingLoading=false;}
  }
@@ -152,7 +176,7 @@ partial class Fish {
   var changes=new Dictionary<string,int>();
   if(rows!=null)foreach(var row in rows){
    string id;
-   if(!listingCatalog.TryGetValue(ListingKey(row.name),out id))continue;
+   if(!ResolveListing(row.name,out id))continue;
    int prior;
    DateTime last;
    if(!savedListings.TryGetValue(id,out prior)||prior!=row.price||!listingTimes.TryGetValue(id,out last)||last<DateTime.UtcNow.AddMinutes(-5))
@@ -173,16 +197,22 @@ partial class Fish {
    }catch(Exception){marks.Clear();status="Не удалось записать цены";}
   }
   SendListings();
-  if(marks.Count>0)status="Считано "+marks.Count+" из "+rows.Count+" · "+(listingQueue.Count==0?"на сайте":listingSending?"отправка…":"локально · повтор отправки");
+  if(marks.Count>0)status="Считано "+marks.Count+" из "+listingCardCount+" · "+(listingQueue.Count==0?"на сайте":listingSending?"отправка…":"локально · повтор отправки");
   string text="Сканирование маркетплейса\n"+status;
   if(cacheKey!="listings"||listingStatus!=text||!marketMarks.SequenceEqual(marks))marketMarks=marks;
   listingStatus=text;cacheKey="listings";ShowMarketMarks();
  }
  static int ListingsTest(string path){
   File.WriteAllText("listings.log","");
+  if(File.Exists("listings-test.json"))listingCatalog=new System.Web.Script.Serialization.JavaScriptSerializer().Deserialize<Dictionary<string,string>>(File.ReadAllText("listings-test.json"));
   using(var src=new Bitmap(path))foreach(int h in new[]{2160,1440,1080})
    using(var b=new Bitmap(src,src.Width*h/src.Height,h)){
     var rows=ReadListings(b,true,0);
+    if(listingCatalog!=null)foreach(var row in rows){
+     string id;
+     if(!ResolveListing(row.name,out id))return 3;
+     File.AppendAllText("listings.log","match "+id+"="+row.price+"\n");
+    }
     File.AppendAllText("listings.log","total "+rows.Count+"\n");
     if(ReadListings(b,false,0).Count!=0)return 1;
     using(var g=Graphics.FromImage(b))g.FillRectangle(Brushes.Black,0,h*31/100,b.Width/8,h/20);
