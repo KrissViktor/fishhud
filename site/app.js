@@ -14,6 +14,7 @@ let movement='all', activeFish='', marketKey='', selectedTime
 const dayMs=86400000
 const fishDialog=el('fishDialog')
 const priceStamp=t=>new Date(t).toLocaleString('ru-RU',{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit',second:'2-digit'})
+const fishEstimate=p=>p.marketKg>0?'Маркет ≈ '+money(p.marketKg/10)+' / г':'Маркет · нет продаж'
 function marketRows(){
  const history=new Map()
  for(const p of data.changes){
@@ -62,7 +63,9 @@ function renderMarket(){
   }else add(card,'small','Ожидаем снимок лавки','empty')
   const rate=add(card,'span','','rate')
   add(rate,'b',money(p.cents))
-  add(rate,'small','/ г')
+  add(rate,'small','/ г · лавка')
+  const estimate=add(card,'span',fishEstimate(p),'marketEstimate')
+  if(p.marketAt)estimate.title='Средняя за 1 кг · '+money(p.marketKg*100)+' · '+priceStamp(p.marketAt)
   add(card,'span',p.diff?p.delta+' за 24 ч':p.delta,'delta')
   const signal=saleSignal(p)
   add(card,'small',signal,'signal '+(signal.startsWith('Выше')?'up':signal.startsWith('Ниже')?'down':''))
@@ -92,9 +95,10 @@ function drawPriceChart(p){
  const average=marketAverage(p)
  el('averagePrice').textContent=average?'Средняя за доступное время · '+money(Math.round(average))+' / г · '+saleSignal(p):'Недостаточно данных для сравнения'
  const low=Math.min(...points.map(t=>t.cents)),high=Math.max(...points.map(t=>t.cents))
+ add(el('averagePrice'),'span',fishEstimate(p)+(p.marketKg?' · '+money(p.marketKg*100)+' / кг · '+priceStamp(p.marketAt):''),'marketEstimate')
  const stats=el('priceFacts'),plot=el('pricePlot'),log=el('priceLog')
  for(const n of [stats,plot,log])n.replaceChildren()
- for(const [label,value] of [['Сейчас',money(p.cents)],['За 24 ч',p.delta],['Минимум',money(low)],['Максимум',money(high)]]){
+ for(const [label,value] of [['Лавка / г',money(p.cents)],['За 24 ч',p.delta],['Минимум',money(low)],['Максимум',money(high)]]){
   const cell=add(stats,'div')
   add(cell,'small',label);add(cell,'strong',value,label==='За 24 ч'?p.kind+' delta':'')
  }
@@ -839,9 +843,9 @@ function serverExplorer(){
     preview(btn,r,false,'items')
     if(r.quote){
      add(btn,'b','Скупщик '+(r.quote.cents?buyerPrice(r.quote.cents):'—'))
-     add(btn,'small',r.quote.at?time(r.quote.at):'Ещё не считано')
+     add(btn,'small',r.quote.at?(r.quote.screenshot?'Снимок +31% · ':'')+time(r.quote.at):'Ещё не считано')
     }
-    add(btn,'span','Маркет '+(r.soldCount?price(r.averagePrice):'—'))
+    add(btn,'span',r.soldCount&&r.averagePrice>0?'Маркет ≈ '+buyerPrice(r.averagePrice):'Маркет · нет продаж','marketEstimate')
     add(btn,'small','Продано '+fmt(r.soldCount||0))
     add(btn,'small','История цен  →')
     btn.onclick=()=>details(r,'items')
@@ -858,7 +862,7 @@ function serverExplorer(){
   preview(body,r,true,kind)
   if(r.quote){
    add(body,'h3','Скупщик')
-   add(body,'p',r.quote.at?buyerPrice(r.quote.cents)+' за шт. · проверено '+time(r.quote.at):'Откройте скупщика в игре и прокрутите список с включённой синхронизацией.')
+   add(body,'p',r.quote.at?buyerPrice(r.quote.cents)+' за шт. · '+(r.quote.screenshot?'скриншот с бонусом +31% · ':'проверено ')+time(r.quote.at):'Откройте скупщика в игре и прокрутите список с включённой синхронизацией.')
    if(r.quote.history.length>1){
     const changes=add(body,'details')
     add(changes,'summary','Последние изменения цены')

@@ -66,6 +66,7 @@ if(process.argv[2]==='revoke'){
 db.exec('CREATE TABLE IF NOT EXISTS buyer_prices(id TEXT PRIMARY KEY,cents INTEGER,at INTEGER); CREATE TABLE IF NOT EXISTS buyer_history(id TEXT,cents INTEGER,at INTEGER); CREATE INDEX IF NOT EXISTS buyer_dates ON buyer_history(id,at)')
 db.exec('CREATE TABLE IF NOT EXISTS prices(name TEXT PRIMARY KEY,cents INTEGER,changed INTEGER); CREATE TABLE IF NOT EXISTS price_log(name TEXT,previous INTEGER,cents INTEGER,changed INTEGER); CREATE INDEX IF NOT EXISTS price_date ON price_log(changed)')
 const buyerItems=JSON.parse(readFileSync(new URL('./buyer.json',import.meta.url),'utf8'))
+if(!sql('PRAGMA table_info(buyer_prices)').all().some(c=>c.name==='screenshot'))db.exec('ALTER TABLE buyer_prices ADD COLUMN screenshot INTEGER DEFAULT 0')
 const catalog=JSON.parse(readFileSync(new URL('./catalog.json',import.meta.url),'utf8'))
 for(const [name,cents] of Object.entries(catalog))if(cents)sql('INSERT OR IGNORE INTO prices VALUES(?,?,0)').run(name,cents)
 const day=86400000
@@ -79,6 +80,18 @@ function emptyIcon(img){
  if(i<0||i+9>img.length)return false
  const h=img.readUInt16BE(i+5),w=img.readUInt16BE(i+7)
  return img.length<600+Math.ceil(w/16)*Math.ceil(h/16)*6
+}
+function withFishMarket(prices){
+ const normalize=s=>s.toLowerCase().replaceAll('ё','е')
+ const names=new Map(prices.map(p=>[normalize(p.name),p]))
+ for(const {body:raw,at} of sql("SELECT body,at FROM feed_now WHERE kind='items' AND id BETWEEN '862' AND '893' AND length(id)=3").all()){
+  const item=JSON.parse(raw),p=names.get(normalize(item.name))
+  if(p&&item.soldCount>0&&item.averagePrice>0){
+   p.marketKg=item.averagePrice
+   p.marketAt=at
+  }
+ }
+ return prices
 }
 function exchange(owner,changes){
  if(!Array.isArray(changes)||changes.length>Object.keys(catalog).length)return null
@@ -342,7 +355,7 @@ const server=createServer(async(req,res)=>{
    canIssue:issuer(session.id),requests:issuer(session.id)?requestsForAdmin():[],photos:sql('SELECT owner,car,slot FROM carphotos').all(),canRemove:admin(session.id),viewer:session.id,icons:sql('SELECT name FROM icons').all().map(r=>r.name),
    owners:sql('SELECT id,nick,job,seen,staticId FROM owners WHERE seen>0 OR EXISTS(SELECT 1 FROM events WHERE owner=owners.id)').all(),
    rows:sql('SELECT owner,id,day,job,label,pay,quantity,seconds,sessionStart,clock,fish,photo IS NOT NULL AS shot FROM events ORDER BY day DESC,sessionStart DESC,clock DESC').all().map(r=>({...r,fish:JSON.parse(r.fish)})),
-   prices:sql('SELECT * FROM prices ORDER BY name').all(),
+   prices:withFishMarket(sql('SELECT * FROM prices ORDER BY name').all()),
    changes:sql('SELECT * FROM price_log WHERE changed>? ORDER BY changed DESC').all(Date.now()-day),
    now:Date.now()
   })
@@ -436,7 +449,7 @@ const server=createServer(async(req,res)=>{
    for(const {id,cents} of rows){
     const previous=sql('SELECT cents FROM buyer_prices WHERE id=?').get(id)
     if(previous?.cents!==cents)sql('INSERT INTO buyer_history VALUES(?,?,?)').run(id,cents,at)
-    sql('INSERT OR REPLACE INTO buyer_prices VALUES(?,?,?)').run(id,cents,at)
+    sql('INSERT OR REPLACE INTO buyer_prices(id,cents,at) VALUES(?,?,?)').run(id,cents,at)
    }
    db.exec('COMMIT')
   }catch(error){db.exec('ROLLBACK');throw error}
@@ -444,17 +457,7 @@ const server=createServer(async(req,res)=>{
  }
  if(path==='/prices'){
   const result=exchange(owner,body.changes)
-  if(result&&body.fishMarket===true){
-   const normalize=s=>s.toLowerCase().replaceAll('ё','е')
-   const names=new Map(result.prices.map(p=>[normalize(p.name),p]))
-   for(const {body:raw,at} of sql("SELECT body,at FROM feed_now WHERE kind='items' AND id BETWEEN '862' AND '893' AND length(id)=3").all()){
-    const item=JSON.parse(raw),p=names.get(normalize(item.name))
-    if(p&&item.soldCount>0&&item.averagePrice>0){
-     p.marketKg=item.averagePrice
-     p.marketAt=at
-    }
-   }
-  }
+  if(result&&body.fishMarket===true)withFishMarket(result.prices)
   return result?send(200,result):send(400)
  }
  if(path==='/login'){

@@ -98,6 +98,8 @@ nav{gap:8px}#tabs button,#reset,input{padding:7px 9px}
 .fishCard:hover,.fishCard:focus-visible{background:#272325;border-color:var(--accent)}
 .fishCard strong{overflow-wrap:anywhere;line-height:1.25}
 .fishCard img{min-width:0;max-width:100%}
+.marketEstimate{display:block;color:#a9d8ff;font-size:14px;font-weight:600;line-height:1.4;font-variant-numeric:tabular-nums}
+#averagePrice .marketEstimate{margin-top:8px}
 .fishCard .rate{display:flex;gap:5px;align-items:baseline}
 .fishCard .delta{font-size:14px}
 #fishDialog{color:#fafafa;color-scheme:dark;width:min(720px,94vw);max-width:94vw;max-height:90dvh;padding:clamp(14px,3vw,26px);border:1px solid #414141;background:#191919;scrollbar-gutter:stable}
@@ -354,7 +356,7 @@ footer .majesticLink{color:#eee;text-decoration:underline;text-underline-offset:
 <h1>Цены</h1>
 <nav id="priceTabs" aria-label="Категории цен"><button data-market="fish" aria-pressed="true">Рыба</button><button data-market="ore" aria-pressed="false">Руда</button><button data-market="scrap" aria-pressed="false">Хлам</button></nav>
 <div id="fishPrices">
-<p>Цены за грамм и изменения за 24 часа. Для продажи сравниваем цену со средней за 24 часа с учётом времени действия каждой цены. Выберите рыбу, чтобы открыть график.</p>
+<p>Сначала указана цена лавки за грамм, ниже — примерная цена маркетплейса за грамм до комиссии. Для продажи сравниваем цену со средней за 24 часа с учётом времени действия каждой цены. Выберите рыбу, чтобы открыть график.</p>
 <div id="movement" role="group" aria-label="Динамика цен"></div>
 <div id="market"></div></div>
 <div id="materials" hidden><p id="materialInfo" role="status"></p><div id="materialGrid"></div></div>

@@ -105,6 +105,9 @@ try{
  assert.equal(buyer.length,41)
  assert.deepEqual(buyer.find(r=>r.id==='574').history.map(r=>r.cents),[5300,5176])
  assert.equal(buyer.find(r=>r.id==='805').cents,69459)
+ const webRates=(await (await get('/data')).json()).prices
+ assert.equal(webRates.find(p=>p.name==='Краснопёрка').marketKg,340)
+ assert.equal(webRates.find(p=>p.name==='Плотва').marketKg,undefined)
  const fishRates=(await (await post('/prices',{changes:[],fishMarket:true})).json()).prices
  assert.equal(fishRates.find(x=>x.name==='Краснопёрка').marketKg,340)
  assert.equal(fishRates.find(x=>x.name==='Плотва').marketKg,undefined)
