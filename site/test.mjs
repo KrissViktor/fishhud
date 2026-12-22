@@ -112,6 +112,11 @@ try{
  const quotes=await (await post('/trade-quotes',{})).json()
  assert.equal(quotes.find(q=>q.kind==='items'&&q.id==='42').avg,200)
  assert.equal(quotes.length,4)
+ const resale=await (await post('/trade-quotes',{includeBuyer:true})).json()
+ assert.equal(resale.filter(q=>q.buyerItem).length,41)
+ assert.equal(resale.find(q=>q.id==='574').buyerCents,5300)
+ assert.ok(resale.find(q=>q.id==='805').buyerAt>0)
+ assert.equal(resale.find(q=>q.id==='42').buyerItem,undefined)
  const carNames=(await (await get('/external/vehicles')).json()).rows[0]
  assert.equal(carNames.name,'Molsheim Formula')
  assert.equal(carNames.real,'Bugatti Bolide')

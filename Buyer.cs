@@ -120,6 +120,7 @@ partial class Fish {
   var rows=buyerQueue.Select(p=>new{id=p.Key,cents=p.Value}).ToArray();
   try{
    await Task.Run(()=>Send("/buyer",new{rows}));
+   nextQuotes=DateTime.UtcNow.AddSeconds(2);
    foreach(var p in rows){
     buyerSent[p.id]=Tuple.Create(p.cents,DateTime.UtcNow.AddMinutes(5));
     int value;

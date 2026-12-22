@@ -394,6 +394,17 @@ const server=createServer(async(req,res)=>{
    (SELECT json_extract(h.body,'$.averagePrice') FROM feed_history h
     WHERE h.kind=f.kind AND h.id=f.id AND h.at<=? ORDER BY h.at DESC LIMIT 1) AS prior
    FROM feed_now f WHERE f.kind IN ('items','clothes','vehicles')`).all(Date.now()-7*86400000)
+  if(body.includeBuyer===true){
+   const items=new Map(quotes.filter(q=>q.kind==='items').map(q=>[q.id,q]))
+   const prices=new Map(sql('SELECT * FROM buyer_prices').all().map(row=>[row.id,row]))
+   for(const [id,name] of Object.entries(buyerItems)){
+    const q=items.get(id)??{id,name,kind:'items',sold:0,at:0}
+    if(!items.has(id))quotes.push(q)
+    q.buyerItem=true
+    const price=prices.get(id)
+    if(price){q.buyerCents=price.cents;q.buyerAt=price.at}
+   }
+  }
   if(body.includeWiki){
    const key=q=>q.id.split('-')[3]+q.name.toLowerCase().replaceAll('ё','е')
    const priced=new Set(quotes.filter(q=>q.kind==='clothes').map(key))

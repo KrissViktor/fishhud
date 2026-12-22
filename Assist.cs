@@ -215,7 +215,9 @@ partial class Fish {
  public class ItemQuote {
   public string id,name,kind,normalized;
   public double? avg,low,high,prior;
-  public long sold,at;
+  public long sold,at,buyerAt;
+  public bool buyerItem;
+  public int buyerCents;
  }
  static volatile ItemQuote[] quotes=new ItemQuote[0];
  static DateTime nextQuotes,nextOrders,rankSeen,hoverAt;
@@ -227,7 +229,7 @@ partial class Fish {
   fetching=true;
   try{
    var data=await Task.Run(delegate{
-    var rows=new JavaScriptSerializer{MaxJsonLength=16000000}.Deserialize<ItemQuote[]>(Send("/trade-quotes",new {includeWiki=true}));
+    var rows=new JavaScriptSerializer{MaxJsonLength=16000000}.Deserialize<ItemQuote[]>(Send("/trade-quotes",new {includeWiki=true,includeBuyer=true}));
     if(rows==null||rows.Length==0)throw new Exception();
     foreach(var row in rows)row.normalized=Norm(row.name);
     return rows;
@@ -256,6 +258,8 @@ partial class Fish {
   if(matches.Length==0)return new ItemQuote[0];
   var best=matches.TakeWhile(x=>x.n.Length==matches[0].n.Length).Select(x=>x.q).ToArray();
   var market=best.Where(q=>q.kind!="wiki").ToArray();
+  var buyer=market.Where(q=>q.buyerItem).ToArray();
+  if(buyer.Length==1&&market.All(q=>q.kind=="items"&&Norm(q.name)==Norm(buyer[0].name)))return buyer;
   var sold=market.Where(q=>q.sold>0&&q.avg>0).ToArray();
   if(sold.Length>0)return sold;
   return market.Length>0?market:best.Where(q=>q.kind=="wiki").ToArray();
@@ -482,6 +486,14 @@ partial class Fish {
   }
   if(!testAssist){FetchQuotes();DisplayQuote(null);dealer.Show();}
  }
+ static string BuyerComparison(ItemQuote q){
+  if(q.buyerCents<=0)return "Скупщик · цена пока неизвестна";
+  decimal buyer=q.buyerCents/100m;
+  string line="Скупщик   "+Catch.Money(buyer);
+  if(q.sold<=0||!(q.avg>0))return line;
+  decimal delta=decimal.Round((decimal)q.avg.Value,2,MidpointRounding.AwayFromZero)-buyer;
+  return line+"\n"+(delta==0?"Цены равны":(delta>0?"Маркет":"Скупщик")+" выгоднее на "+Catch.Money(Math.Abs(delta)));
+ }
  static void DisplayQuote(ItemQuote[] matches,string raw=""){
   bool grouped=matches!=null&&matches.Length>1&&matches.All(x=>x.kind=="clothes"&&x.avg>0&&x.sold>0&&Norm(x.name)==Norm(matches[0].name)&&x.id.Split('-')[3]==matches[0].id.Split('-')[3]);
   var q=matches!=null&&(matches.Length==1||grouped)?matches[0]:null;
@@ -504,6 +516,12 @@ partial class Fish {
    FieldOf(dealer,"spread").Text="Средняя цена / продажи";
   }else if(ok&&q.kind=="clothes")FieldOf(dealer,"spread").Text=SlotName(Slot(q))+"  ·  "+note;
   variants.Text=grouped?SlotPrices(matches):Alternatives(q,quotes);
+  if(q!=null&&q.buyerItem){
+   FieldOf(dealer,"average").Text=ok?"Маркет   "+Catch.Money(decimal.Round((decimal)q.avg.Value,2,MidpointRounding.AwayFromZero)):"Маркет · нет продаж";
+   variants.Text=BuyerComparison(q);
+   var stamp=q.buyerAt>0?new DateTime(1970,1,1,0,0,0,DateTimeKind.Utc).AddMilliseconds(q.buyerAt).ToLocalTime().ToString("dd.MM HH:mm"):"";
+   FieldOf(dealer,"spread").Text="За 1 шт. · средняя RU9 до комиссии"+(stamp==""?"":"\nСкупщик · "+stamp+" · бонус может отличаться");
+  }
   variants.Visibility=variants.Text==""?Visibility.Collapsed:Visibility.Visible;
   FieldOf(dealer,"average").FontSize=variants.Text==""?22:16;
   FieldOf(dealer,"stock").Text=driver.Footer;
@@ -596,6 +614,15 @@ partial class Fish {
   testAssist=true;
   try{
    ShowDealer(true);
+   var ore=new ItemQuote{kind="items",name="Железная руда",buyerItem=true,buyerCents=5176,avg=60,sold=1};
+   DisplayQuote(new[]{ore});
+   if(!FieldOf(dealer,"variants").Text.Contains("Маркет выгоднее на "+Catch.Money(8.24m)))throw new Exception("Buyer market");
+   ore.avg=50;
+   if(!BuyerComparison(ore).Contains("Скупщик выгоднее на "+Catch.Money(1.76m)))throw new Exception("Buyer shop");
+   ore.avg=51.76;
+   if(!BuyerComparison(ore).Contains("равны"))throw new Exception("Buyer equal");
+   ore.sold=0;
+   if(BuyerComparison(ore).Contains("выгоднее"))throw new Exception("Buyer no market");
    DisplayQuote(new[]{new ItemQuote{name="Черные закрытые перчатки с белыми вставками",avg=3500000,prior=3400000,low=2000000,high=5000000,sold=15,at=(long)(DateTime.UtcNow-new DateTime(1970,1,1)).TotalMilliseconds}});
    for(int i=0;i<3;i++){
     PreviewTheme(i);layout.density=i;layout.scale=i==2?140:100;
