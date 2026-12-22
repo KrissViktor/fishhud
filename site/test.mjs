@@ -95,6 +95,10 @@ try{
  for(const [at,familyName] of [[1,'A'],[2,'B']])save(feedDb,'mansions',{mansions:[{zoneId:5,mansionName:'Test',familyName}]},at)
  save(feedDb,'vehicles',{vehicleStatistics:[{model:'bolide',modelName:'Bugatti Bolide'}]})
  feedDb.close()
+ assert.equal((await post('/trade-quotes',{},'wrong')).status,401)
+ const quotes=await (await post('/trade-quotes',{})).json()
+ assert.equal(quotes.find(q=>q.kind==='items'&&q.id==='42').avg,200)
+ assert.equal(quotes.length,2)
  const carNames=(await (await get('/external/vehicles')).json()).rows[0]
  assert.equal(carNames.name,'Molsheim Formula')
  assert.equal(carNames.real,'Bugatti Bolide')

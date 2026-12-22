@@ -199,8 +199,8 @@ partial class Fish {
   }
   {
    int scale=b.Height<=1500?2:1;
-   var region=new Rectangle(b.Width/100,b.Height*6/100,b.Width*35/100,b.Height*44/100);
-   var rawChat=Read(b,region,scale,true);
+   var region=layout.chat!=null?Zone(b,layout.chat):new Rectangle(b.Width/100,b.Height*6/100,b.Width*35/100,b.Height*44/100);
+   var rawChat=Read(b,region,scale,true);if(!string.IsNullOrWhiteSpace(rawChat))chatAt=DateTime.UtcNow;
    if(!c.Approx)MatchAlias(c,rawChat);
    if(c.Approx||c.Alias==null)using(var mask=ChatMask(b,region)){
     string filtered=Read(mask,new Rectangle(0,0,mask.Width,mask.Height),scale,true);
@@ -309,7 +309,7 @@ partial class Fish {
  static async void Scan(object sender,EventArgs e){
   if(clearing||busy||panel!=null)return;
   busy=true;
-  Action roadUpdate=null;
+  Action roadUpdate=null,assist=null;
   try{
    var window=FindGame();
    bool active=window!=IntPtr.Zero;
@@ -335,11 +335,12 @@ partial class Fish {
    var c=await System.Threading.Tasks.Task.Run(delegate{
     using(var b=Capture(window)){
      if(b==null){RoadTrace("Нет нового кадра");return previous;}
-     received=true;
+     received=true;frameAt=DateTime.UtcNow;resolution=b.Width+" × "+b.Height;
      detectedPhone=Overlay.HasPhone(b);
      if(detectedPhone.Value){RoadTrace("Обнаружен телефон");return previous;}
 
      bool dark;
+     try{assist=InspectAssist(b,window);}catch(Exception err){lastHelp=err.GetType().Name;}
      roadUpdate=driver.CheckDelivery(b,out dark);
      if(roadUpdate!=null)return previous;
      if(mode!=0||waiting)roadUpdate=driver.CheckRoad(b,dark);
@@ -362,18 +363,19 @@ partial class Fish {
    if(Get<System.Windows.Controls.TextBlock>(hud,"auto").Text=="Ожидание кадра игры")Get<System.Windows.Controls.TextBlock>(hud,"auto").Text="●  Автозапись включена";
    if(detectedPhone.HasValue)Phone(detectedPhone.Value);
    if(phoneOpen)return;
+   if(assist!=null)assist();
    if(roadUpdate!=null){var update=roadUpdate;roadUpdate=null;update();}
    if(checkNumber)nextId=at.AddSeconds(5);
    ConfirmNumber(number);
    ShowMarketMarks();
-   UpdateMarket(found);
+   if(found!=null&&found.Count>0)shopAt=DateTime.UtcNow;UpdateMarket(found);
    if(r.IsEmpty){
     if(++missing>=3&&current!=null){current=null;}
     return;
    }
    missing=0;
    if(c==null){Get<System.Windows.Controls.TextBlock>(hud,"auto").Text="Не прочитано · "+Shortcut(0);return;}
-   if(current==null){Switch(0);current=c;Add(c);RebuildProfile();Refresh();Get<System.Windows.Controls.TextBlock>(hud,"auto").Text="●  Автозапись включена";}
+   if(current==null){catchAt=DateTime.UtcNow;if(mode!=3)Switch(0);current=c;Add(c);RebuildProfile();Refresh();Get<System.Windows.Controls.TextBlock>(hud,"auto").Text="●  Автозапись включена";}
   }catch(Exception ex){
    if(roadUpdate!=null)try{roadUpdate();}catch(Exception roadError){RoadTrace("Транспорт "+roadError.GetType().Name);}
    RoadTrace("Ошибка "+ex.GetType().Name+" "+ex.HResult);

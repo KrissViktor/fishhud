@@ -98,7 +98,7 @@ partial class Overlay {
  return code;
  }}
  class Vehicle {
- public int capacity,litres,used;
+ public int capacity,litres,used,speed=-1;
  public double odo,km,seconds;
  public string plate="",name="";
  public bool pinned,wholeKm;
@@ -173,7 +173,7 @@ return Regex.Replace(Recognize(z),@"\s","");}}
   int floor=b.GetPixel(cx-421,cy+158).G;
   foreach(int threshold in new[]{130,floor+(255-floor)*40/100,145,120,155,110}){
    string s=ReadMaskedStrip(b,cx-446,cy+157,244,28,threshold,threshold==130?3:2,1).ToUpperInvariant().Replace('О','0').Replace('O','0');
-   if(Regex.IsMatch(s,@"^\d{5}$"))return new Vehicle{capacity=capacity,litres=litres,odo=int.Parse(s),wholeKm=true};
+   if(Regex.IsMatch(s,@"^\d{5}$"))return new Vehicle{capacity=capacity,litres=litres,odo=int.Parse(s),wholeKm=true,speed=SpeedAt(b,cx-388,cy+1,198,88)};
   }
   return null;
  }
@@ -221,10 +221,11 @@ return Regex.Replace(Recognize(z),@"\s","");}}
  car=pick;
  if(car==null){car=new Vehicle{capacity=v.capacity};cars.Add(car);}
  }else if(car.litres>=v.litres&&car.litres-v.litres<=3){
- if(solo)LogDrive(dt,v.odo-car.odo,car.litres-v.litres);
+ Sample(dt,v);if(solo)LogDrive(dt,v.odo-car.odo,car.litres-v.litres);
  car.seconds+=dt;car.km+=v.odo-car.odo;car.used+=car.litres-v.litres;
  }
- car.seen=DateTime.UtcNow.Ticks;
+ if(runCar!=car){samples.Clear();runCar=car;runKm=moving=stopped=peak=idleFuel=totalFuel=0;}
+ car.speed=v.speed;car.wholeKm=v.wholeKm;car.seen=DateTime.UtcNow.Ticks;
  if(car.plate==""&&v.plate!="")car.plate=v.plate;
  car.odo=v.odo;car.litres=v.litres;lastDrive=now;
  driveStatus=Title(car)+(pin!=null?" · закреплено":match!=null?" · номер":" · по данным");
@@ -311,7 +312,7 @@ return Regex.Replace(Recognize(z),@"\s","");}}
   long now=road.ElapsedMilliseconds;
   if(now<nextDrive)return null;
   nextDrive=now+1600;
-  using(var b=new Bitmap(frame,W,H))
+  using(var b=GaugeFrame(frame))
   using(var a=b.Clone(new Rectangle(3400,1800,340,270),b.PixelFormat))
   using(var panel=b.Clone(new Rectangle(810,650,640,200),b.PixelFormat)){
    bool dial=DialVisible(b,a);
@@ -324,6 +325,7 @@ return Regex.Replace(Recognize(z),@"\s","");}}
    try{bag=Inspect(frame);pass=bag==null&&(PassData(panel,out level,out seconds)||PassAtBar(frame,out level,out seconds));}
    catch(Exception e){Fish.RoadTrace("Инвентарь/F2 "+e.GetType().Name);}
    return delegate{
+    if(v!=null)dialAt=DateTime.UtcNow;if(bag!=null)bagAt=DateTime.UtcNow;if(pass)passAt=DateTime.UtcNow;
     Fish.ObserveMeter(dial||v!=null);if(Fish.RecordingDrive)RecordDrive(v,now);
     if(bag!=null){ObserveFood(bag.food);ObserveWater(bag.water);supplies=bag;inventoryTime=DateTime.Now.ToString("HH:mm");}
     if(pass){rewardEnd=DateTime.UtcNow.AddSeconds(seconds);reward=level>0?"Ур. "+level:"Награда";}
@@ -390,12 +392,12 @@ return Regex.Replace(Recognize(z),@"\s","");}}
  }
  void DrawDrive(){
   var c=car??(driveStatus=="Подтверждаю замер"?pending:null);
-  Set("status",driveStatus);
+  Computer(c);Set("status",driveStatus);
   Set("tank",c==null?"Ожидаю данные":string.Format("{0} / {1} л",c.litres,c.capacity));
   Set("odo",c==null?"":c.odo.ToString("N2")+" км");
   string km=c==null||c.used==0||c.km<.01?"—":(c.used/c.km).ToString("F3");
   string min=c==null||c.used==0||c.seconds<=0?"—":(60*c.used/c.seconds).ToString("F3");
-  Set("rates",km+" л/км    ·    "+min+" л/мин");
+  Field("rates").Visibility=c==null?System.Windows.Visibility.Collapsed:System.Windows.Visibility.Visible;Set("rates",km+" л/км    ·    "+min+" л/мин");
   Set("distance",c==null?"Таблица машин · "+Fish.Shortcut(5):string.Format("Учтено {0:F2} км · {1:F1} мин · {2} л",c.km,c.seconds/60,c.used));
   var s=supplies;
   Set("stock",FoodText+(s==null?"":"\nЗапасы на "+inventoryTime+" · "+s.count+" порц. / "+s.drinks+(s.unknown?"+?":"")+" нап."));

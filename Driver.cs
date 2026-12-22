@@ -60,11 +60,12 @@ partial class Overlay : IDisposable {
 <TextBlock Name='version' Margin='6,0,0,0' VerticalAlignment='Center' FontSize='11' Foreground='{DynamicResource HudVersion}'/>
 </StackPanel>
 <TextBlock Name='status' TextWrapping='Wrap' Foreground='{DynamicResource HudAccent}' FontSize='12' Margin='0,8,0,0'/>
-<TextBlock Margin='0,15,0,1' Foreground='{DynamicResource HudCaption}'>Топливо</TextBlock>
+<TextBlock Name='odometerLabel' Margin='0,15,0,1' Foreground='{DynamicResource HudCaption}'>Топливо</TextBlock>
 <Grid><Grid.ColumnDefinitions><ColumnDefinition Width='3*'/><ColumnDefinition Width='2*'/></Grid.ColumnDefinitions>
 <Viewbox StretchDirection='DownOnly' HorizontalAlignment='Left'><TextBlock Name='tank' FontSize='29' Foreground='{DynamicResource HudAmount}' FontWeight='SemiBold'/></Viewbox>
 <TextBlock Grid.Column='1' Name='odo' HorizontalAlignment='Right' VerticalAlignment='Center' TextWrapping='Wrap'/></Grid>
-<TextBlock Name='rates' TextWrapping='Wrap' FontWeight='SemiBold' Margin='0,9,0,5'/>
+<TextBlock Name='range' TextWrapping='Wrap' Foreground='{DynamicResource HudAccent}'/><TextBlock Name='detailDrive' TextWrapping='Wrap' Margin='0,6,0,0' FontSize='12'/><TextBlock Name='rates' TextWrapping='Wrap' FontWeight='SemiBold' Margin='0,9,0,5'/>
+<Polyline Name='trend' Width='276' Height='25' Stroke='{DynamicResource HudAccent}' StrokeThickness='2' StrokeLineJoin='Round' Margin='0,3'/>
 <TextBlock Name='distance' TextWrapping='Wrap' Foreground='{DynamicResource HudSecondary}'/>
 <StackPanel Name='tripBlock'>
 <Border Height='1' Background='{DynamicResource HudDivider}' Margin='0,13'/>
@@ -76,7 +77,7 @@ partial class Overlay : IDisposable {
 <TextBlock Name='stock' TextWrapping='Wrap' FontSize='12' Margin='0,10,0,0'/>
 <TextBlock Name='rewardLabel' FontSize='12'/>
 <Border Height='1' Background='{DynamicResource HudDivider}' Margin='0,13'/>
-<Grid TextElement.FontSize='12'><TextBlock>Скрыть</TextBlock><TextBlock Name='hideKey' HorizontalAlignment='Right' Foreground='{DynamicResource HudShortcut}'/></Grid>");
+<Grid Name='help' TextElement.FontSize='12'><TextBlock>Скрыть</TextBlock><TextBlock Name='hideKey' HorizontalAlignment='Right' Foreground='{DynamicResource HudShortcut}'/></Grid>");
   Render();
   return card;
  }
@@ -203,16 +204,16 @@ partial class Fish {
   if(open)firstMeter=DateTime.MinValue;
   ApplyVisibility();
  }
- internal static bool RecordingDrive {get{return mode!=0&&!waiting;}}
+ internal static bool RecordingDrive {get{return (mode==1||mode==2)&&!waiting;}}
  static void ToggleHud(){
   hidden=!hidden;
   ApplyVisibility();
  }
  static void ApplyVisibility(){
-  bool show=!hidden&&!phoneOpen;
+  bool show=!hidden&&!phoneOpen&&!mapOpen;
   if(show&&!waiting&&mode==0)hud.Show();
   else hud.Hide();
-  if(!show)marketLayer.Hide();
+  ShowDealer(show&&mode==3);if(!show)marketLayer.Hide();
   if(show&&RecordingDrive)driver.Show();else driver.Hide();
   if(idle!=null){if(show&&waiting)idle.Show();else idle.Hide();}
  }
@@ -225,7 +226,7 @@ partial class Fish {
   else if(mode==0&&(now-firstMeter).TotalSeconds>=60)Switch(2);
  }
  static void IdleTick(){
-  if(phoneOpen||panel!=null||driver==null)return;
+  if(phoneOpen||panel!=null||driver==null||mode==3)return;
   var now=DateTime.UtcNow;
   if(Last.Live(now)||Last.Count==0)closedAt=DateTime.MinValue;
   else if(closedAt==DateTime.MinValue)closedAt=now;
@@ -240,7 +241,7 @@ partial class Fish {
    info.Foreground=driver.LowStock?System.Windows.Media.Brushes.Salmon:System.Windows.Media.Brushes.White;
   }
  }
- internal static readonly string[] Modes={"Рыбалка","Дальнобойщик","За рулем"};
+ internal static readonly string[] Modes={"Рыбалка","Дальнобойщик","За рулем","Перекуп"};
  static string ModePath {get{return System.IO.Path.Combine(folder,"mode.txt");}}
  internal static void Switch(int target){
   if(driver==null)return;
@@ -248,9 +249,9 @@ partial class Fish {
    var c=Last.Last();c.EndsSession=true;
    try{Save(c);}catch{c.EndsSession=false;throw;}
   }
-  if(target!=1&&driver.session!=0)driver.ResetTrips();
+  if(target!=3&&target!=1&&driver.session!=0)driver.ResetTrips();
   if(mode!=target)System.IO.File.WriteAllText(ModePath,target.ToString());
-  mode=target;firstMeter=DateTime.MinValue;lastAction=DateTime.UtcNow;waiting=false;
+  mode=target;mapOpen=false;firstMeter=DateTime.MinValue;lastAction=DateTime.UtcNow;waiting=false;
   driver.solo=target==2;
   driver.SetMode(mode==1);
   ApplyVisibility();
@@ -261,14 +262,14 @@ partial class Fish {
    lock(trace)text=string.Join(Environment.NewLine,trace.Reverse().Take(14));
    System.Windows.MessageBox.Show(driver.DriveDiagnostic()+(text==""?"Ожидание первого кадра":text),"FishHUD "+VersionLabel+" · Диагностика транспорта");
   });
-  var items=new ToolStripMenuItem[3];
-  for(int i=0;i<3;i++){
+  var items=new ToolStripMenuItem[Modes.Length];
+  for(int i=0;i<Modes.Length;i++){
    int target=i;
    items[i]=new ToolStripMenuItem(Modes[i]);
    items[i].Click+=delegate{hidden=false;Switch(target);};
    modes.DropDownItems.Add(items[i]);
   }
-  menu.Opening+=delegate{modes.Text="Режим · "+Modes[mode];for(int j=0;j<3;j++)items[j].Checked=mode==j;};
+  menu.Opening+=delegate{modes.Text="Режим · "+Modes[mode];for(int j=0;j<Modes.Length;j++)items[j].Checked=mode==j;};
   logs.DropDownItems.Add("Расход еды",null,delegate{
    var path=System.IO.Path.Combine(folder,"food.csv");
    if(System.IO.File.Exists(path))System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(path){UseShellExecute=true});

@@ -333,7 +333,7 @@ partial class Overlay {
  internal static void RenderJournal(Window w,string file){
   var content=(FrameworkElement)w.Content;
   content.Measure(new Size(w.Width,1000));content.Arrange(new Rect(0,0,w.Width,content.DesiredSize.Height));content.UpdateLayout();
-  var target=new RenderTargetBitmap((int)w.Width,(int)content.ActualHeight,96,96,PixelFormats.Pbgra32);
+  var target=new RenderTargetBitmap((int)w.Width,(int)Math.Ceiling(content.DesiredSize.Height),96,96,PixelFormats.Pbgra32);
   content.UpdateLayout();target.Render(content);
   var encoder=new PngBitmapEncoder();encoder.Frames.Add(BitmapFrame.Create(target));
   using(var stream=File.Create("releasePreview/"+file+".png"))encoder.Save(stream);

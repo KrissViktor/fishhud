@@ -78,8 +78,9 @@ partial class Fish {
  static void PreviewTheme(int index){
   if(theme==index)return;
   theme=index;
-  StyleWindow(hud,true);StyleWindow(idle,true);
+  StyleWindow(hud,true);StyleWindow(idle,true);StyleWindow(dealer,true);StyleWindow(rankingCard,true);
   if(driver!=null)StyleWindow(driver.ExistingCard,true);
+  foreach(var item in new[]{hud,idle,dealer,rankingCard,driver==null?null:driver.ExistingCard})if(item!=null)((Border)item.Content).Background.Opacity=.95*layout.opacity/100d;
   if(panel!=null)StyleWindow(panel,false);
  }
 }

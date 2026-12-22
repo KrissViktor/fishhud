@@ -75,8 +75,9 @@ partial class Fish {
  internal const int HudWidth=320;
  internal static Window Card(string body){
   var card=Layer(body,HudWidth,true);
-  card.Left=SystemParameters.PrimaryScreenWidth-HudWidth-24;
-  card.SizeChanged+=delegate{card.Top=Math.Max(0,(SystemParameters.PrimaryScreenHeight-card.ActualHeight)/2);};
+  Decorate(card);
+  card.IsVisibleChanged+=delegate{if(card.IsVisible&&SystemParameters.ClientAreaAnimation)card.BeginAnimation(Window.OpacityProperty,new System.Windows.Media.Animation.DoubleAnimation(.35,1,TimeSpan.FromMilliseconds(150)));};
+  card.SizeChanged+=delegate{Place(card);};
   return card;
  }
  internal static Window Layer(string body,int width,bool passive){
@@ -211,7 +212,8 @@ partial class Fish {
 <TextBlock Name='state' Margin='0,15,0,1' Foreground='{DynamicResource HudCaption}'/>
 <Viewbox StretchDirection='DownOnly' HorizontalAlignment='Left'><TextBlock Name='sum' FontSize='31' FontWeight='SemiBold' Foreground='{DynamicResource HudAmount}'/></Viewbox>
 <Grid Margin='0,9,0,12'><TextBlock Name='count' FontWeight='SemiBold'/><TextBlock Name='weight' HorizontalAlignment='Right'/></Grid>
-<TextBlock Name='paid' Foreground='{DynamicResource HudSecondary}'/><TextBlock Name='supplies' Margin='0,7,0,0' FontSize='12' TextWrapping='Wrap'/>
+<Polyline Name='trend' Width='276' Height='25' Stroke='{DynamicResource HudAccent}' StrokeThickness='2' StrokeLineJoin='Round' Margin='0,3'/>
+<TextBlock Name='detailFish' FontSize='12' Margin='0,0,0,6' Foreground='{DynamicResource HudAccent}'/><TextBlock Name='paid' Foreground='{DynamicResource HudSecondary}'/><TextBlock Name='supplies' Margin='0,7,0,0' FontSize='12' TextWrapping='Wrap'/>
 <Border Height='1' Background='{DynamicResource HudDivider}' Margin='0,13'/>
 <Grid Name='keys' TextElement.FontSize='12'>
 <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width='Auto'/></Grid.ColumnDefinitions>
@@ -261,6 +263,7 @@ partial class Fish {
   Get<TextBlock>(hud,"sum").Text=t.Total;
   Get<TextBlock>(hud,"count").Text="В улове   "+t.Kept.Count();
   Get<TextBlock>(hud,"weight").Text=(t.Weight/1000m).ToString("0.###")+" кг";
+  Trend(hud,t.Kept.Select(c=>(double)(c.Income??0)));FieldOf(hud,"detailFish").Text="Отпущено  "+(t.Count-t.Kept.Count())+"    ·    Без цены  "+t.Kept.Count(c=>!c.Rate.HasValue);
   Get<TextBlock>(hud,"paid").Text="Итого    "+t.Income;
   if(!Game()||panel!=null)marketLayer.Hide();
  }
@@ -527,6 +530,7 @@ partial class Fish {
   return IntPtr.Zero;
  }
  [STAThread] static int Main(string[] args){
+  if(args.Length==3&&args[0]=="--assist-test")return AssistTest(args);
   bool test=args.Contains("--test");
   try{
    // The updater relaunches with --updated, skipping CheckVersion.
@@ -743,7 +747,14 @@ partial class Fish {
        if(PurgeShots(false)!=1||File.Exists(old)||!File.Exists(recent))throw new Exception("retention");
        if(PurgeShots(true)!=2||File.Exists(receipt)||!File.Exists(Path.ChangeExtension(receipt,"trip")))throw new Exception("cache");
        File.Delete(Path.ChangeExtension(receipt,"trip"));Directory.Delete(cacheDir);
-       TestThemes();
+       TestThemes();CheckCards(args.Contains("--cards"));
+       foreach(int density in new[]{0,2,1}){
+        layout.density=density;layout.reverse=density==2;
+        Decorate(hud);Decorate(driver.ExistingCard);
+        if(FieldOf(hud,"detailFish").IsVisible&&density!=2)throw new Exception("Layout");
+       }
+       var simulated=new[]{new ItemQuote{name="Шапка",kind="clothes",id="0-1-0-0-1"},new ItemQuote{name="Шапка",kind="clothes",id="0-2-0-1-1"}};
+       if(MatchQuotes("Шапка",simulated).Length!=2||MatchQuotes("Шапка Для женщин",simulated).Single()!=simulated[1])throw new Exception("Trade ambiguity");
        TestMarketMarks();
        Overlay.TestStatus();
        mode=0;lastMeter=DateTime.UtcNow.AddSeconds(-3);firstMeter=lastMeter.AddSeconds(-58);
@@ -773,16 +784,16 @@ partial class Fish {
      using(var s=File.OpenRead(file)){var c=(Catch)xml.Deserialize(s);c.Shot=Path.ChangeExtension(file,"jpg");all.Add(c);}
     foreach(var c in all.OrderBy(x=>x.At))Add(c);
     LoadProfile();RebuildProfile();
-    theme=ReadTheme();Init();hud.Show();Refresh();driver=new Overlay();driver.LoadData();
+    LoadLayout();theme=ReadTheme();Init();hud.Show();Refresh();driver=new Overlay();driver.LoadData();
     int initial=0;if(File.Exists(ModePath))int.TryParse(File.ReadAllText(ModePath),out initial);
-    Switch(initial>=0&&initial<=2?initial:0);
+    Switch(initial>=0&&initial<=3?initial:0);
     app.Exit+=delegate{if(!busy)EndCapture();driver.Dispose();};
     var h=new WindowInteropHelper(hud).Handle;
     HwndSource.FromHwnd(h).AddHook(Key);
     var savedKeys=File.Exists(KeyPath)?File.ReadAllLines(KeyPath).Select(x=>{int n;return int.TryParse(x,out n)?n:0;}).ToArray():keys;
     try{BindKeys(ValidKeys(savedKeys)?savedKeys:keys,false);}catch(Exception e){MessageBox.Show(e.Message+" Выберите другие клавиши в настройках.");}
     var timer=new DispatcherTimer{Interval=TimeSpan.FromSeconds(1)};
-    timer.Tick+=delegate{driver.Expire(DateTime.UtcNow.Ticks);IdleTick();Refresh();};timer.Start();
+    timer.Tick+=delegate{HelperTick();driver.Expire(DateTime.UtcNow.Ticks);IdleTick();Refresh();};timer.Start();
     var scanner=new DispatcherTimer{Interval=TimeSpan.FromMilliseconds(450)};
     scanner.Tick+=Scan;scanner.Start();
     try{LoadDevice();StartExchange();}catch(Exception ex){MessageBox.Show("Не удалось загрузить код установки. "+ex.Message);}

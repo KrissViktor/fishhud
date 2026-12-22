@@ -380,6 +380,15 @@ const server=createServer(async(req,res)=>{
  for await(const c of req){n+=c.length;if(n>(owner?8000000:256))return send(413);chunks.push(c)}
  const body=JSON.parse(Buffer.concat(chunks).toString())
  if(owner&&!sql('SELECT 1 FROM devices WHERE hash=? AND owner=?').get(auth,owner))return send(401)
+ if(path==='/trade-quotes'){
+  const quotes=sql(`SELECT f.id,f.kind,f.at,json_extract(f.body,'$.name') AS name,
+   json_extract(f.body,'$.averagePrice') AS avg,json_extract(f.body,'$.minPrice') AS low,
+   json_extract(f.body,'$.maxPrice') AS high,coalesce(json_extract(f.body,'$.soldCount'),0) AS sold,
+   (SELECT json_extract(h.body,'$.averagePrice') FROM feed_history h
+    WHERE h.kind=f.kind AND h.id=f.id AND h.at<=? ORDER BY h.at DESC LIMIT 1) AS prior
+   FROM feed_now f WHERE f.kind IN ('items','clothes','vehicles')`).all(Date.now()-7*86400000)
+  return send(200,quotes)
+ }
  if(path==='/check-static'){
   const bound=sql('SELECT staticId FROM owners WHERE id=?').get(owner).staticId
   return send((bound&&bound!==body.staticId)||sql('SELECT 1 FROM owners WHERE staticId=? AND id<>?').get(body.staticId,owner)?409:200,{})

@@ -98,6 +98,26 @@ partial class Fish {
 <TextBlock FontSize='22' FontWeight='SemiBold'>Настройки FishHUD</TextBlock>
 <TextBlock Margin='0,14,0,5'>Тема оверлея</TextBlock>
 <ComboBox Name='themeChoice' Padding='7,5'/>
+<Expander Header='Вид и расположение' Margin='0,14,0,0' Foreground='{DynamicResource HudText}'><StackPanel Margin='0,8'>
+<ComboBox Name='density' Padding='6'/>
+<TextBlock Margin='0,10,0,3' Text='{Binding ElementName=scale,Path=Value,StringFormat=Масштаб {0:F0}%}'/>
+<Slider Name='scale' Minimum='75' Maximum='140' TickFrequency='5' IsSnapToTickEnabled='True'/>
+<TextBlock Margin='0,8,0,3' Text='{Binding ElementName=alpha,Path=Value,StringFormat=Плотность фона {0:F0}%}'/>
+<Slider Name='alpha' Minimum='45' Maximum='100' TickFrequency='5' IsSnapToTickEnabled='True'/>
+<CheckBox Name='reverse' Margin='0,8' Foreground='{DynamicResource HudText}'>Рейсы выше топлива</CheckBox>
+<CheckBox Name='footer' Foreground='{DynamicResource HudText}'>Еда, вода и награда</CheckBox>
+<UniformGrid Columns='2' Margin='0,10,0,0'><Button Name='locate'>Переместить</Button><Button Name='resetLayout' Margin='6,0,0,0' Background='{DynamicResource HudAction}' Foreground='White'>По умолчанию</Button></UniformGrid>
+</StackPanel></Expander>
+<Expander Header='Бортовой компьютер и заказы' Margin='0,12,0,0' Foreground='{DynamicResource HudText}'><StackPanel Margin='0,8'>
+<TextBlock>Цена за литр, $   ·   0 — без вычета топлива</TextBlock><TextBox Name='fuelPrice' Margin='0,6,0,8'/>
+<CheckBox Name='assist' Foreground='{DynamicResource HudText}'>Сравнивать заказы дальнобойщика</CheckBox>
+</StackPanel></Expander>
+<Expander Header='Диагностика и калибровка' Margin='0,12,0,0' Foreground='{DynamicResource HudText}'><StackPanel Margin='0,8'>
+<TextBlock Name='diag' TextWrapping='Wrap' LineHeight='21' Foreground='{DynamicResource HudSecondary}'/>
+<ComboBox Name='zone' Margin='0,10,0,0' Padding='6'/>
+<TextBlock Name='zoneState' Margin='0,5' Foreground='{DynamicResource HudAccent}'/>
+<UniformGrid Columns='2'><Button Name='selectZone'>Выделить область</Button><Button Name='resetZone' Margin='6,0,0,0' Background='{DynamicResource HudAction}' Foreground='White'>Авто</Button></UniformGrid>
+</StackPanel></Expander>
 <TextBlock Margin='0,16,0,6'>Игровой ник</TextBlock><TextBox Name='nick' MaxLength='40'/>
 <TextBlock Foreground='{DynamicResource HudHint}' TextWrapping='Wrap' Margin='0,5,0,15'>Оставьте поле пустым для определения по трём поимкам.</TextBlock>
 <TextBlock Margin='0,0,0,6'>Статик персонажа</TextBlock><TextBox Name='player'/>
@@ -118,7 +138,7 @@ partial class Fish {
 <Button Name='removeHud' Margin='0,6,0,0' Background='{DynamicResource HudAction}' Foreground='#FFBDBD'>Удалить оверлей</Button>
 </StackPanel></ScrollViewer>",445,false);
   Get<ScrollViewer>(w,"scroll").MaxHeight=Math.Max(200,SystemParameters.WorkArea.Height-80);
-  var picker=Get<ComboBox>(w,"themeChoice");
+  Options(w);var picker=Get<ComboBox>(w,"themeChoice");
   picker.ItemsSource=ThemeNames;
   picker.SelectedIndex=theme;
   int savedTheme=theme;
@@ -175,7 +195,7 @@ partial class Fish {
     MessageBox.Show(w,"Укажите игровой ник и статик персонажа.");return;
    }
    if(MessageBox.Show(w,"Отправить на majestic.vikserver.ru ник "+name+", статик #"+id+" и код ПК? После одобрения этот ПК подключится автоматически.","Регистрация",MessageBoxButton.YesNo)!=MessageBoxResult.Yes)return;
-   try{StoreProfile(name,id);await Registration(name,id);if(w.IsVisible)refresh();}
+   try{((Action)Get<Button>(w,"ok").Tag)();StoreProfile(name,id);await Registration(name,id);if(w.IsVisible)refresh();}
    catch(Exception ex){MessageBox.Show(ex.Message);}
   };
   Get<Button>(w,"ok").Click+=async delegate{

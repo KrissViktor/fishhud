@@ -11,7 +11,7 @@ partial class Fish {
  static List<PointF> drawnMarket;
  static List<PointF> marketMarks=new List<PointF>();
  static void ShowMarketMarks(){
-  if(cacheKey==null||marketMarks.Count==0||hidden||phoneOpen||panel!=null||!Game()||IsIconic(target)){
+  if(cacheKey==null||marketMarks.Count==0||hidden||mapOpen||phoneOpen||panel!=null||!Game()||IsIconic(target)){
    marketLayer.Hide();return;
   }
   var area=GameArea(target);
