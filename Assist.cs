@@ -239,6 +239,10 @@ partial class Fish {
  static string Norm(string s){return Regex.Replace((s??"").ToLowerInvariant().Replace('ё','е'),@"[^\p{L}\d]","");}
  static ItemQuote[] MatchQuotes(string raw,ItemQuote[] all){
   var s=Norm(raw);string gender=s.Contains("длямуж")?"0":s.Contains("дляжен")?"1":"";
+  if(gender!=""){
+   int split=raw.IndexOf('\n');
+   if(split>=0)s=Norm(raw.Substring(split+1));
+  }
   var matches=all.Where(q=>q.name!=null&&!q.name.StartsWith("#")&&(q.kind!="clothes"&&q.kind!="wiki"||gender==""||q.id.Split('-').ElementAtOrDefault(3)==gender))
    .Select(q=>new{q,n=q.normalized??Norm(q.name)}).Where(x=>x.n.Length>=3&&s.Contains(x.n)).OrderByDescending(x=>x.n.Length).ToArray();
   if(matches.Length==0)return new ItemQuote[0];
@@ -247,21 +251,6 @@ partial class Fish {
   var sold=market.Where(q=>q.sold>0&&q.avg>0).ToArray();
   if(sold.Length>0)return sold;
   return market.Length>0?market:best.Where(q=>q.kind=="wiki").ToArray();
- }
- static string Category(string s){
-  if(s.StartsWith("нашивки"))return "10:0";
-  if(s.StartsWith("уши")||s.StartsWith("серьги"))return "2:1";
-  if(s.StartsWith("майки"))return "8:0";
-  if(s.StartsWith("перчатки"))return "3:0";
-  if(s.StartsWith("аксессуары"))return "7:0";
-  if(s.StartsWith("маски"))return "1:0";
-  if(s.StartsWith("головныеуборы"))return "0:1";
-  if(s.StartsWith("очки"))return "1:1";
-  if(s.StartsWith("рюкзаки"))return "5:0";
-  if(s.StartsWith("обувь"))return "6:0";
-  if(s.StartsWith("штаны"))return "4:0";
-  if(s.StartsWith("верхняяодежда"))return "11:0";
-  return "";
  }
  static string Slot(ItemQuote q){
   var parts=q.id.Split('-');return parts.Length==5?parts[0]+":"+parts[4]:"";
@@ -282,13 +271,11 @@ partial class Fish {
  }
  static readonly Regex Colours=new Regex(@"^(?<colour>(?:(?:светло|темно|ярко|бледно|нежно|черно|бело|красно|серо|сине|зелено|желто|розово|коричнево|золотисто|фиолетово|оранжево|голубо)-)*(?:черн|бел|сер|красн|син|голуб|зелен|желт|золот|золотист|оранжев|бордов|розов|фиолетов|коричнев|бежев|бирюзов|серебрист|серебрян|сиренев|салатов|кремов|песочн|оливков|малинов|лилов|мятн|пурпурн)(?:ый|ий|ой|ая|яя|ое|ее|ые|ие)) +(?<model>.+)$",RegexOptions.Compiled);
  static Match Colour(string name){return Colours.Match(name.ToLowerInvariant().Replace('ё','е').Replace('‑','-'));}
- static string Alternatives(ItemQuote q,string raw,ItemQuote[] all){
+ static string Alternatives(ItemQuote q,ItemQuote[] all){
   if(q==null||q.kind!="clothes"&&q.kind!="wiki"||q.sold>0&&q.avg>0)return "";
   var source=Colour(q.name);if(!source.Success)return "";
-  var category=Category(Norm(raw));
-  if(category==""){if(q.kind=="wiki")return "";category=Slot(q);}
   var sex=q.id.Split('-')[3];
-  var groups=all.Where(x=>x.kind=="clothes"&&x.sold>0&&x.avg>0&&Slot(x)==category&&x.id.Split('-')[3]==sex)
+  var groups=all.Where(x=>x.kind=="clothes"&&x.sold>0&&x.avg>0&&x.id.Split('-')[3]==sex)
    .Select(x=>new{quote=x,match=Colour(x.name)}).Where(x=>x.match.Success&&x.match.Groups["model"].Value==source.Groups["model"].Value)
    .GroupBy(x=>x.match.Groups["colour"].Value).Where(g=>g.Key!=source.Groups["colour"].Value)
    .OrderByDescending(g=>g.Sum(x=>x.quote.sold)).ThenBy(g=>g.Key).ToList();
@@ -328,6 +315,16 @@ partial class Fish {
   var top=r;top.Height=Math.Min(r.Height,(int)(r.Width*.34));
   string raw=Read(b,top,scale,true);
   if(top.Height<r.Height){int h=Math.Min(r.Height,r.Width/7);raw+=" "+Read(b,new RectI(r.X,r.Bottom-h,r.Width,h),scale,true);}
+  var normalized=Norm(raw);
+  if(normalized.Contains("длямуж")||normalized.Contains("дляжен")){
+   // Clothing tooltips have a generic heading above the actual item name.
+   int skip=(int)(r.Width*.135);
+   var desc=new RectI(r.X,r.Y+skip,r.Width,Math.Min(r.Height-skip-(int)(r.Width*.115),(int)(r.Width*.31)));
+   if(desc.Height>12){
+    string name=Read(b,desc,scale,true);
+    if(Norm(name).Length>=3)return (normalized.Contains("длямуж")?"Для мужчин":"Для женщин")+"\n"+name;
+   }
+  }
   return raw;
  }
  class Offer{
@@ -414,7 +411,7 @@ partial class Fish {
    using(var b=new Bitmap(args[2])){
     var r=Tooltip(b,64,60,624);
     var raw=ReadTip(b,r);File.AppendAllText("assist.log",r+" "+raw);
-    if(Norm(raw).StartsWith("майки")){
+    if(Norm(raw).Contains("двойнаякобура")){
      string name="Черно-золотая двойная кобура с переливающимися элементами";
      var rows=new[]{
       new ItemQuote{kind="wiki",name=name,id="7-2158-0-0-0"},
@@ -424,8 +421,8 @@ partial class Fish {
       new ItemQuote{kind="clothes",name=name.Replace("Черно-золотая","Синяя"),id="8-2141-0-1-0",sold=1,avg=700}
      };
      var hit=MatchQuotes(raw,rows).Single();
-     var variants=Alternatives(hit,raw,rows);File.AppendAllText("assist.log","\n"+variants);
-     if(hit!=rows[0]||!variants.Contains("400 – $500")||variants.Contains("600")||variants.Contains("700"))throw new Exception("category");
+     var variants=Alternatives(hit,rows);File.AppendAllText("assist.log","\n"+variants);
+     if(hit!=rows[0]||!variants.Contains("400 – $500")||!variants.Contains("600")||variants.Contains("700"))throw new Exception("category");
      return 0;
     }
     var matches=MatchQuotes(raw,new[]{"0","1"}.Select(g=>new ItemQuote{id="3-2134-1-"+g+"-0",kind="clothes",name="Черные закрытые перчатки с белыми вставками"}).ToArray());
@@ -469,7 +466,7 @@ partial class Fish {
    FieldOf(dealer,"tradeInfo").Text="RU9 · "+matches.Length+" вариантов";
    FieldOf(dealer,"spread").Text="Средняя цена / продажи";
   }else if(ok&&q.kind=="clothes")FieldOf(dealer,"spread").Text=SlotName(Slot(q))+"  ·  "+note;
-  variants.Text=grouped?SlotPrices(matches):Alternatives(q,raw,quotes);
+  variants.Text=grouped?SlotPrices(matches):Alternatives(q,quotes);
   variants.Visibility=variants.Text==""?Visibility.Collapsed:Visibility.Visible;
   FieldOf(dealer,"average").FontSize=variants.Text==""?22:16;
   FieldOf(dealer,"stock").Text=driver.Footer;
@@ -541,6 +538,14 @@ partial class Fish {
    Get<ComboBox>(w,"density").SelectedIndex=0;w.Close();
    if(layout.density!=2)throw new Exception("layout cancel");
    var prices=new[]{"7","10"}.Select(slot=>new ItemQuote{kind="clothes",name="Черная кобура",id=slot+"-100-0-0-0",sold=1,avg=300}).ToArray();
+   var hats=new[]{
+    new ItemQuote{kind="wiki",name="Черная спортивная шапка",id="0-500-1-1-1"},
+    new ItemQuote{kind="clothes",name="Белая спортивная шапка",id="2-28-0-1-1",avg=250,sold=1},
+    new ItemQuote{kind="clothes",name="Белая спортивная шапка",id="0-88-0-0-1",avg=900,sold=1},
+    new ItemQuote{kind="clothes",name="Белая зимняя шапка",id="0-89-0-1-1",avg=800,sold=1}
+   };
+   var similar=Alternatives(MatchQuotes("Для женщин\nЧерная спортивная шапка",hats).Single(),hats);
+   if(!similar.Contains("250")||similar.Contains("900")||similar.Contains("800"))throw new Exception("cross-slot colors");
    var hits=MatchQuotes("Майки Черная кобура Для мужчин",prices);
    if(hits.Length!=2||!SlotPrices(hits).Contains("Нашивки"))throw new Exception("cross-slot lookup");
   }finally{File.Delete(LayoutFile);ApplyLayout(new Layout());}
