@@ -635,6 +635,7 @@ function credentials(form,setup){
 }
 credentials(el('signIn'),false)
 credentials(el('createPass'),true)
+let countedVisit=false
 async function poll(){
  try{
   if(location.hash){
@@ -642,6 +643,10 @@ async function poll(){
    await fetch('/login',{method:'POST',body:JSON.stringify({ticket})})
   }
   const response=await fetch('/data')
+  if(!countedVisit&&(response.ok||response.status===401)){
+   countedVisit=true
+   fetch('/visit',{method:'POST',keepalive:true}).catch(()=>{})
+  }
   if(response.status===401){data=null;throw Error()}
   if(!response.ok)throw Error()
   const next=await response.json()
@@ -659,7 +664,7 @@ async function poll(){
   el('logout').hidden=false;el('content').hidden=false;el('locked').hidden=true;el('status').textContent='●  Подключено'
  }catch{
   if(data){el('status').textContent='Нет связи · повтор через 10 с';return}
-  el('auditRows').replaceChildren();el('auditStats').replaceChildren();el('auditSearch').oninput=null;el('auditSearch').value=''
+  el('auditRows').replaceChildren();el('auditStats').replaceChildren();auditSeq++;el('auditSearch').value=''
   el('managePass').hidden=true;explorer.clear();el('firstPass').close();el('createPass').reset();el('logout').hidden=true
   renderRequests([]);el('result').textContent='';data=null;el('player').value='';el('profile').textContent='История по дням';el('modal').close();fishDialog.close();marketKey='';el('photo').removeAttribute('src')
   delete el('atlasPlayer').dataset.key
@@ -792,33 +797,44 @@ function serverExplorer(){
  setInterval(()=>{if(data&&!el('external').hidden&&!view.open&&!document.hidden)load(kind)},180000)
  return {open:()=>load(kind),clear(){version++;rows=[];view.close();body.replaceChildren();list.replaceChildren();sort.replaceChildren();query.value='';status.textContent=''}}
 }
-async function auditView(){
- const panel=el('auditRows')
- panel.textContent='Загрузка…'
+let auditSeq=0,auditDelay
+async function auditView(before=0){
+ const seq=++auditSeq,panel=el('auditRows'),more=el('auditMore')
+ const params=new URLSearchParams({before,days:el('auditDays').value,type:el('auditType').value,q:el('auditSearch').value})
+ more.hidden=true
+ if(!before)panel.textContent='Загрузка…'
  try{
-  const response=await fetch('/audit')
+  const response=await fetch('/audit?'+params)
   if(!response.ok)throw Error()
   const info=await response.json()
-  if(!data?.canIssue)return
+  if(seq!==auditSeq||!data?.canIssue)return
   const grid=el('auditStats')
   grid.replaceChildren()
-  for(const [label,value] of Object.entries({'База SQLite':(info.size/1048576).toFixed(1)+' МБ','Профили':info.owners,'Сеансы':info.sessions,'Снимки работ':info.shots})){
+  const total=name=>info.totals.reduce((n,x)=>n+((name?x.action===name&&x.status===200:x.status>=400)?x.n:0),0)
+  for(const [label,value] of Object.entries({'База SQLite':(info.size/1048576).toFixed(1)+' МБ','Профили':info.owners,'Сеансы':info.sessions,'Снимки работ':info.shots,'Визитка':total('Визитка'),'Кабинет':total('Открытие кабинета'),'По паролю':total('Вход по паролю'),'Через HUD':total('Вход через HUD'),'Ошибки':total()})){
    const box=add(grid,'div','','metric');add(box,'span',label);add(box,'b',String(value))
   }
-  const filter=el('auditSearch')
-  filter.oninput=()=>{
-   panel.replaceChildren()
-   const hits=info.logs.filter(a=>[a.action,a.number,a.agent,a.status].join(' ').toLowerCase().includes(filter.value.trim().toLowerCase()))
-   if(!hits.length){panel.textContent='Нет событий';return}
-   const table=add(panel,'table')
-   const header=add(table,'tr')
-   for(const name of ['Время','Статик','Действие','Результат','Браузер','Cookie HUD'])add(header,'th',name)
-   for(const a of hits){
-    const tr=add(table,'tr')
-    for(const v of [new Date(a.at).toLocaleString('ru-RU'),a.number||'—',a.action,a.status===200?'Успешно':'Ошибка '+a.status,a.agent,a.hadCookie?'Есть':'Нет'])add(tr,'td',v)
+  if(!before)panel.replaceChildren()
+  if(!info.logs.length&&!before){panel.textContent='Нет событий за выбранный период';return}
+  for(const a of info.logs.slice(0,100)){
+   const line=add(panel,'details'),head=add(line,'summary')
+   const failed=a.status>=400
+   add(head,'time',new Date(a.at).toLocaleString('ru-RU'))
+   add(head,'b',a.number?(failed?'Введён ':a.nick?a.nick+' · ':'')+'#'+a.number:'Гость')
+   add(head,'span',a.action)
+   add(head,'strong',failed?'Ошибка '+a.status:'Успешно',failed?'failed':'passed')
+   const details=add(line,'div','','auditDetail')
+   add(details,'span',a.agent+' · '+(a.device||'—'))
+   add(details,'span','Способ входа · '+(a.via||'—'))
+   add(details,'code',a.cookies||(a.hadCookie?'hud=----':'Нет cookie'))
+   if(a.visitor){
+    const link=add(details,'button','Сеанс браузера · '+a.visitor)
+    link.onclick=()=>{el('auditSearch').value=a.visitor;el('auditType').value='';auditView()}
    }
   }
-  filter.oninput()
- }catch{panel.textContent='Журнал недоступен'}
+  more.hidden=info.logs.length<=100
+  more.onclick=()=>auditView(info.logs[99].id)
+ }catch{if(seq===auditSeq)panel.textContent='Журнал недоступен'}
 }
-el('refreshAudit').onclick=auditView
+el('refreshAudit').onclick=el('auditDays').onchange=el('auditType').onchange=()=>auditView()
+el('auditSearch').oninput=()=>{clearTimeout(auditDelay);auditDelay=setTimeout(()=>auditView(),300)}

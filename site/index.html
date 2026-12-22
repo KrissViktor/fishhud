@@ -214,6 +214,14 @@ footer .majesticLink{color:#eee;text-decoration:underline;text-underline-offset:
 #auditRows th{position:sticky;top:0;background:#262626}
 @media(max-width:930px){#feedNav{grid-template-columns:1fr}#feedNav div{grid-template-columns:repeat(4,1fr)}#feedNav div:first-child{grid-template-columns:repeat(3,1fr)}#feedNav div:first-child button:first-of-type{grid-column:auto}}
 @media(max-width:570px){#feedNav div{grid-template-columns:1fr 1fr}}
+#auditStats{margin:18px 0;grid-template-columns:repeat(auto-fit,minmax(145px,1fr))}
+#auditRows summary,.auditDetail{display:grid;grid-template-columns:1.1fr 1.2fr 1fr .7fr;gap:12px;align-items:center;padding:14px 6px;overflow-wrap:anywhere}
+#auditRows summary{cursor:pointer;border-top:1px solid #393939}
+#auditRows summary:hover,#auditRows details[open]{background:#302127}
+#auditRows time{color:#ccc}#auditRows time:before{content:'›  ';color:var(--accent)}
+#auditRows details[open] time:before{content:'⌄  '}
+.auditDetail{grid-template-columns:1fr 1fr;color:#ddd}.passed{color:#72dfb8}.failed{color:#ff7497}
+@media(max-width:750px){#auditRows summary,.auditDetail{grid-template-columns:1fr 1fr;font-size:13px}}
 </style>
 <dialog id="firstPass"><h2>Создайте пароль</h2><p>В следующий раз можно войти без оверлея.</p><form class="credentials" id="createPass"><label>Статик<input readonly name="number" autocomplete="username" inputmode="numeric" pattern="[0-9]{1,12}" required></label>
 <label id="currentLabel">Текущий пароль<input name="current" type="password" autocomplete="current-password" maxlength="128" required></label><label>Новый пароль<input name="password" type="password" autocomplete="new-password" placeholder="От 8 символов" minlength="8" maxlength="128" required></label><label>Повторите пароль<input name="confirm" type="password" autocomplete="new-password" required></label><button>Сохранить пароль</button><output role="alert"></output></form><button id="forgot" type="button">Забыли пароль?</button><p hidden id="recoveryHelp">В трее нажмите правой кнопкой на HUD → «Открыть сайт». В новой вкладке в течение 10 минут выберите «Сменить пароль» → «Забыли пароль?».</p><form method="dialog"><button>Закрыть</button></form></dialog><main><header><div class="brand"><small>KrissViktor for</small><b><a class="majesticLink" href="https://majestic-rp.ru/" rel="noreferrer">Majestic</a> - <i>HUD</i></b></div><div><span id="status">Проверка доступа…</span> <button hidden id="managePass">Пароль</button> <button id="logout" hidden>Выйти</button></div></header>
@@ -262,10 +270,13 @@ footer .majesticLink{color:#eee;text-decoration:underline;text-underline-offset:
 <div id="recordsFish" class="metrics"></div><div id="species"></div>
 </section>
 <section id="access" hidden>
-<article><h2>Состояние сайта</h2><div id="auditStats" class="metrics"></div>
-<h3>Журнал доступа</h3><p>До 1 000 последних событий за 90 дней. При ошибке указан введённый статик. Cookie HUD отмечается только по наличию при запросе.</p>
-<input id="auditSearch" type="search" placeholder="Статик, действие, браузер" aria-label="Поиск по журналу"> <button id="refreshAudit">Обновить</button>
-<div id="auditRows"></div></article>
+<article><h2>Администрирование</h2>
+<label>События за <select id="auditDays"><option value="1">24 часа</option><option value="7">7 дней</option><option value="30">30 дней</option><option value="90">90 дней</option></select></label>
+<div id="auditStats" class="metrics"></div>
+<h3>Журнал доступа</h3><p>Открытия страниц считаются отдельно от входов. Раскройте событие и нажмите на сеанс браузера, чтобы увидеть его историю. Гость может пользоваться общим устройством.</p>
+<nav><select id="auditType" aria-label="Событие"><option value="">Все события</option><option value="home">Визитка</option><option value="account">Кабинет</option><option value="pass">Вход по паролю</option><option value="hud">Вход через HUD</option><option value="error">Ошибки</option></select>
+<input id="auditSearch" type="search" placeholder="Ник, статик, сеанс, браузер" aria-label="Поиск по журналу"> <button id="refreshAudit">Обновить</button></nav>
+<div id="auditRows"></div><button hidden id="auditMore">Ещё события</button></article>
 <h1>Доступ к оверлею</h1><h2>Синхронизация HUD</h2>
 <p>Последняя успешная синхронизация по каждому ПК. Версия видна начиная с HUD 6.3.9.</p><div id="clients"></div><h2>Регистрация</h2>
 <article><strong>Заявки на регистрацию</strong>
