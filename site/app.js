@@ -596,17 +596,38 @@ el('logout').onclick=async()=>{
   location.replace('/')
  }catch{alert('Не удалось выйти. Проверьте соединение и повторите попытку.')}
 }
+function managePassword(reset=false){
+ const dialog=el('firstPass'),form=el('createPass')
+ const mode=!data.account.hasPassword?'set':reset?'reset':'change'
+ form.reset()
+ form.dataset.mode=mode
+ form.elements.number.value=data.account.staticId
+ form.elements.current.disabled=mode!=='change'
+ el('currentLabel').hidden=mode!=='change'
+ el('forgot').hidden=mode!=='change'
+ el('recoveryHelp').hidden=true
+ dialog.querySelector('h2').textContent={set:'Создайте пароль',change:'Смена пароля',reset:'Восстановление через HUD'}[mode]
+ dialog.querySelector('p').textContent={set:'В следующий раз можно войти без оверлея.',change:'После смены пароля остальные сеансы сайта завершатся.',reset:'Вход через HUD подтверждён. Задайте новый пароль. Остальные сеансы сайта завершатся.'}[mode]
+ form.querySelector('output').textContent=''
+ if(!dialog.open)dialog.showModal()
+}
+el('managePass').onclick=()=>managePassword()
+el('forgot').onclick=()=>{
+ if(data.canReset)managePassword(true)
+ else el('recoveryHelp').hidden=false
+}
+el('firstPass').onclose=()=>el('createPass').reset()
 function credentials(form,setup){
  form.onsubmit=async e=>{
   e.preventDefault()
-  const {number,password,confirm}=Object.fromEntries(new FormData(form))
+  const {number,password,confirm,current}=Object.fromEntries(new FormData(form))
   const msg=form.querySelector('output'),submit=form.querySelector('button')
   if(setup&&password!==confirm){msg.textContent='Пароли не совпадают';return}
   submit.disabled=true
   try{
-   const r=await fetch(setup?'/password/set':'/password',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({number,password})})
+   const r=await fetch(setup?'/password/'+form.dataset.mode:'/password',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({number,password,current})})
    if(r.ok){location.replace('/');return}
-   msg.textContent=r.status===429?'Слишком много попыток. Повторите через 5 минут.':setup?'Откройте сайт заново через HUD. Возможно, пароль уже задан.':'Проверьте статик и пароль. Для первого входа откройте сайт через HUD.'
+   msg.textContent=r.status===429?'Слишком много попыток. Повторите через 5 минут.':setup?r.status===401?'Проверьте текущий пароль.':'Откройте сайт заново через HUD и повторите попытку.':'Проверьте статик и пароль. Для первого входа откройте сайт через HUD.'
   }catch{msg.textContent='Нет связи с сайтом'}
   finally{submit.disabled=false}
  }
@@ -623,17 +644,21 @@ async function poll(){
   if(response.status===401){data=null;throw Error()}
   if(!response.ok)throw Error()
   const next=await response.json()
-  if(next.viewer!==data?.viewer){
-   if(next.setup){el('createPass').elements.number.value=next.setup;el('firstPass').showModal()}
+  const first=next.viewer!==data?.viewer
+  if(first){
+   el('firstPass').close()
    el('player').value=next.viewer
    car=''
   }
   data=next
+  el('managePass').hidden=!next.account?.staticId
+  el('managePass').textContent=next.account?.hasPassword?'Сменить пароль':'Установить пароль'
+  if(first&&next.account?.staticId&&!next.account.hasPassword&&next.canReset)managePassword()
   render()
   el('logout').hidden=false;el('content').hidden=false;el('locked').hidden=true;el('status').textContent='●  Подключено'
  }catch{
   if(data){el('status').textContent='Нет связи · повтор через 10 с';return}
-  explorer.clear();el('firstPass').close();el('createPass').reset();el('logout').hidden=true
+  el('managePass').hidden=true;explorer.clear();el('firstPass').close();el('createPass').reset();el('logout').hidden=true
   renderRequests([]);el('result').textContent='';data=null;el('player').value='';el('profile').textContent='История по дням';el('modal').close();fishDialog.close();marketKey='';el('photo').removeAttribute('src')
   delete el('atlasPlayer').dataset.key
   for(const k of ['clients','species','recordsFish','atlasPlayer','earnings','earningBars','earningHint','stats','members','tabs','cars','history','board','online','player','market','movement'])el(k).replaceChildren()

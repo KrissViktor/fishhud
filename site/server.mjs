@@ -104,26 +104,45 @@ async function password(req,res,send,sessionHash,flags){
  if(req.method!=='POST'||req.headers.origin!==origin)return send(403)
  let size=0;const chunks=[]
  for await(const chunk of req){if((size+=chunk.length)>2048)return send(413);chunks.push(chunk)}
- const {number,password}=JSON.parse(Buffer.concat(chunks).toString())
- if(typeof number!=='string'||!/^\d{1,12}$/.test(number)||typeof password!=='string'||password.length<12||password.length>128)return send(400)
- const creating=req.url==='/password/set'
+ const {number,password,current}=JSON.parse(Buffer.concat(chunks).toString())
+ if(typeof number!=='string'||!/^\d{1,12}$/.test(number)||typeof password!=='string'||password.length<8||password.length>128)return send(400)
+ const creating=req.url==='/password/set',changing=req.url==='/password/change',writing=req.url!=='/password'
  const lookup=()=>sql('SELECT o.id,d.hash,p.salt,p.secret FROM owners o JOIN devices d ON d.owner=o.id LEFT JOIN passwords p ON p.owner=o.id WHERE o.staticId=? AND o.seen>0 ORDER BY d.rowid LIMIT 1').get(number)
  const user=lookup()
- const allowed=()=>user&&setup.get(sessionHash)?.until>Date.now()&&sql('SELECT 1 FROM browser_sessions WHERE hash=? AND owner=? AND expires>?').get(sessionHash,user.id,Date.now())
- if(creating&&(!allowed()||user.secret))return send(403)
+ const session=()=>sessionHash&&user&&sql('SELECT login FROM browser_sessions WHERE hash=? AND owner=? AND expires>?').get(sessionHash,user.id,Date.now())
+ const allowed=()=>{
+  const active=session()
+  if(!active)return false
+  if(creating)return active.login!=='password'&&!user.secret
+  return !!user.secret&&(changing||(active.login!=='password'&&setup.get(sessionHash)?.until>Date.now()))
+ }
+ if(writing&&!allowed())return send(403)
+ if(changing&&(typeof current!=='string'||current.length>128))return send(400)
  if(hashing>=2)return send(429)
- const key=digest(number),now=Date.now()
+ const key=digest(number+(writing?req.url:'')),now=Date.now()
  if(attempts.size>5000)return send(429)
  const limit=attempts.get(key)
  if(limit?.until>now&&limit.count>=6)return send(429)
  attempts.set(key,limit?.until>now?{...limit,count:limit.count+1}:{until:now+300000,count:1})
- const salt=user?.salt||token()
+ const salt=writing?token():user?.salt||token()
+ const derive=(value,s)=>promisify(scrypt)(value,s,64,{N:131072,r:8,p:1,maxmem:160*1024*1024})
  hashing++
  let result
- try{result=await promisify(scrypt)(password,salt,64,{N:131072,r:8,p:1,maxmem:160*1024*1024})}finally{hashing--}
- if(!user||lookup()?.id!==user.id)return send(401)
- if(creating){
-  if(!allowed()||!sql('INSERT OR IGNORE INTO passwords VALUES(?,?,?)').run(user.id,salt,result.toString('hex')).changes)return send(403)
+ try{
+  if(changing&&!timingSafeEqual(await derive(current,user.salt),Buffer.from(user.secret,'hex')))return send(401)
+  result=await derive(password,salt)
+ }finally{hashing--}
+ const latest=lookup()
+ if(!user||latest?.id!==user.id||latest.secret!==user.secret)return send(401)
+ if(writing){
+  if(!allowed())return send(403)
+  db.exec('BEGIN')
+  try{
+   sql('INSERT INTO passwords VALUES(?,?,?) ON CONFLICT(owner) DO UPDATE SET salt=excluded.salt,secret=excluded.secret').run(user.id,salt,result.toString('hex'))
+   if(!creating)sql('DELETE FROM browser_sessions WHERE owner=? AND hash<>?').run(user.id,sessionHash)
+   db.exec('COMMIT')
+  }catch(e){db.exec('ROLLBACK');throw e}
+  if(!creating)for(const [k,v] of tickets)if(v.id===user.id)tickets.delete(k)
   setup.delete(sessionHash)
  }else{
   if(!user.secret||!timingSafeEqual(result,Buffer.from(user.secret,'hex'))||lookup()?.hash!==user.hash)return send(401)
@@ -150,7 +169,7 @@ const server=createServer(async(req,res)=>{
  const sessionHash=cookie&&digest(cookie)
  const browser=cookie&&sql('SELECT owner AS id,expires AS end FROM browser_sessions WHERE hash=? AND expires>?').get(sessionHash,Date.now())
  const flags='; HttpOnly; SameSite=Strict; Path=/'+(secure?'; Secure':'')
- if(path==='/password'||path==='/password/set')return await password(req,res,send,sessionHash,flags)
+ if(path==='/password'||['/password/set','/password/change','/password/reset'].includes(path))return await password(req,res,send,sessionHash,flags)
  if(path==='/logout'&&req.method==='POST'){
   if(req.headers.origin!==origin)return send(403)
   if(cookie)sql('DELETE FROM browser_sessions WHERE hash=?').run(sessionHash)
@@ -231,7 +250,8 @@ const server=createServer(async(req,res)=>{
   }
   if(path.startsWith('/external/'))return send(200,external(new URL(path,origin)))
   if(path==='/data')return send(200,{
-   setup:setup.get(sessionHash)?.until>Date.now()?sql('SELECT staticId FROM owners WHERE id=? AND NOT EXISTS(SELECT 1 FROM passwords WHERE owner=owners.id)').get(session.id)?.staticId:undefined,
+   account:sql('SELECT staticId,EXISTS(SELECT 1 FROM passwords WHERE owner=owners.id) AS hasPassword FROM owners WHERE id=?').get(session.id),
+   canReset:setup.get(sessionHash)?.until>Date.now(),
    clients:issuer(session.id)?sql("SELECT d.owner,substr(d.code,1,10) AS pc,s.version,s.lastSync,s.offline FROM devices d LEFT JOIN hud_sync s ON s.device=d.hash ORDER BY s.lastSync DESC").all():undefined,
    canIssue:issuer(session.id),requests:issuer(session.id)?requestsForAdmin():[],photos:sql('SELECT owner,car,slot FROM carphotos').all(),canRemove:admin(session.id),viewer:session.id,icons:sql('SELECT name FROM icons').all().map(r=>r.name),
    owners:sql('SELECT id,nick,job,seen,staticId FROM owners WHERE seen>0 OR EXISTS(SELECT 1 FROM events WHERE owner=owners.id)').all(),
