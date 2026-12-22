@@ -202,7 +202,19 @@ footer .majesticLink{color:#eee;text-decoration:underline;text-underline-offset:
 .metric{display:grid;padding:12px;background:#262626;border-radius:12px}
 #feedBody svg{display:block;width:100%;margin:12px 0}
 @media(max-width:600px){#feedList button{grid-template-columns:1fr 1fr 12px;gap:5px}#feedList b{grid-column:1/-1}.observation{grid-template-columns:1fr}}
-#firstPass button{margin:4px 0}#currentLabel[hidden],#forgot[hidden],#managePass[hidden]{display:none}</style>
+#firstPass button{margin:4px 0}#currentLabel[hidden],#forgot[hidden],#managePass[hidden]{display:none}
+#feedNav{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));align-items:stretch;gap:12px}
+#feedNav div{display:grid;grid-template-columns:1fr 1fr;gap:6px;padding:12px;border:1px solid #393939;background:#171717;border-radius:14px}
+#feedNav small{grid-column:1/-1;text-transform:uppercase;margin-bottom:4px}
+#feedNav button{padding:10px 4px;font-size:14px;min-width:0}
+#feedNav div:first-child button:first-of-type{grid-column:1/-1}
+.realName{display:block;font-weight:400;font-size:13px;margin-top:3px}
+#auditRows{overflow:auto;max-height:380px;margin:14px 0}
+#auditRows :is(td,th){white-space:nowrap;padding:9px;text-align:left;border-bottom:1px solid #383838}
+#auditRows th{position:sticky;top:0;background:#262626}
+@media(max-width:930px){#feedNav{grid-template-columns:1fr}#feedNav div{grid-template-columns:repeat(4,1fr)}#feedNav div:first-child{grid-template-columns:repeat(3,1fr)}#feedNav div:first-child button:first-of-type{grid-column:auto}}
+@media(max-width:570px){#feedNav div{grid-template-columns:1fr 1fr}}
+</style>
 <dialog id="firstPass"><h2>Создайте пароль</h2><p>В следующий раз можно войти без оверлея.</p><form class="credentials" id="createPass"><label>Статик<input readonly name="number" autocomplete="username" inputmode="numeric" pattern="[0-9]{1,12}" required></label>
 <label id="currentLabel">Текущий пароль<input name="current" type="password" autocomplete="current-password" maxlength="128" required></label><label>Новый пароль<input name="password" type="password" autocomplete="new-password" placeholder="От 8 символов" minlength="8" maxlength="128" required></label><label>Повторите пароль<input name="confirm" type="password" autocomplete="new-password" required></label><button>Сохранить пароль</button><output role="alert"></output></form><button id="forgot" type="button">Забыли пароль?</button><p hidden id="recoveryHelp">В трее нажмите правой кнопкой на HUD → «Открыть сайт». В новой вкладке в течение 10 минут выберите «Сменить пароль» → «Забыли пароль?».</p><form method="dialog"><button>Закрыть</button></form></dialog><main><header><div class="brand"><small>KrissViktor for</small><b><a class="majesticLink" href="https://majestic-rp.ru/" rel="noreferrer">Majestic</a> - <i>HUD</i></b></div><div><span id="status">Проверка доступа…</span> <button hidden id="managePass">Пароль</button> <button id="logout" hidden>Выйти</button></div></header>
 <section id="locked">
@@ -219,10 +231,10 @@ footer .majesticLink{color:#eee;text-decoration:underline;text-underline-offset:
 <details><summary>Первая установка</summary><ol><li>Распакуйте архив и запустите FishHUD.exe.</li><li>В настройках укажите ник и статик, затем отправьте заявку.</li><li>После одобрения включите синхронизацию и откройте сайт через трей.</li></ol></details></article>
 </div></section>
 <section id="content" hidden>
-<nav id="pages" aria-label="Разделы"><button data-page="work">Обзор</button><button data-page="atlas">Атлас рыб</button><button data-page="ranking">Рейтинг</button><button data-page="prices">Рыбный рынок</button><button data-page="external">Сервер RU9</button><button id="accessTab" data-page="access" hidden>Доступ</button></nav>
+<nav id="pages" aria-label="Разделы"><button data-page="work">Обзор</button><button data-page="atlas">Атлас рыб</button><button data-page="ranking">Рейтинг</button><button data-page="prices">Рыбный рынок</button><button data-page="external">Аналитика</button><button id="accessTab" data-page="access" hidden>Администрирование</button></nav>
 <section id="external" hidden>
 <article><small>LAS VEGAS &nbsp; / &nbsp; RU9</small><h2>Экономика и территории</h2>
-<nav id="feedNav" aria-label="Данные сервера"></nav>
+<nav id="feedNav" aria-label="Данные сервера"><div><small>Маркетплейс</small></div><div><small>Недвижимость</small></div><div><small>Влияние</small></div></nav>
 <div class="filters"><input type="search" id="feedQuery" placeholder="Поиск по названию или ID" aria-label="Поиск"><select id="feedSort" aria-label="Сортировка"></select></div>
 <p id="feedStatus" role="status"></p><div id="feedList"></div><button id="feedMore" hidden>Показать ещё</button></article>
 </section>
@@ -250,6 +262,10 @@ footer .majesticLink{color:#eee;text-decoration:underline;text-underline-offset:
 <div id="recordsFish" class="metrics"></div><div id="species"></div>
 </section>
 <section id="access" hidden>
+<article><h2>Состояние сайта</h2><div id="auditStats" class="metrics"></div>
+<h3>Журнал доступа</h3><p>До 1 000 последних событий за 90 дней. При ошибке указан введённый статик. Cookie HUD отмечается только по наличию при запросе.</p>
+<input id="auditSearch" type="search" placeholder="Статик, действие, браузер" aria-label="Поиск по журналу"> <button id="refreshAudit">Обновить</button>
+<div id="auditRows"></div></article>
 <h1>Доступ к оверлею</h1><h2>Синхронизация HUD</h2>
 <p>Последняя успешная синхронизация по каждому ПК. Версия видна начиная с HUD 6.3.9.</p><div id="clients"></div><h2>Регистрация</h2>
 <article><strong>Заявки на регистрацию</strong>

@@ -33,6 +33,66 @@ partial class Fish {
   var digits=match.Groups[1].Value.TrimStart('0');
   return digits.Length==0?null:digits;
  }
+ static int PurgeShots(bool all){
+  int count=0;
+  var cutoff=DateTime.UtcNow.AddDays(-3);
+  foreach(var dir in new[]{folder,Path.Combine(folder,"Trips")}){
+   if(!Directory.Exists(dir))continue;
+   if((File.GetAttributes(dir)&FileAttributes.ReparsePoint)!=0)throw new IOException("Ссылка вместо папки кэша.");
+   foreach(var file in Directory.GetFiles(dir,dir==folder?"*.jpg":"*.png")){
+    if(!all&&File.GetLastWriteTimeUtc(file)>cutoff)continue;
+    var name=Path.GetFileNameWithoutExtension(file);
+    if(dir==folder){
+     Guid id;if(!Guid.TryParse(name,out id))continue;
+    }else{
+     if(!Regex.IsMatch(name,@"^\d+_\d+_\d+(?:\.\d+)?_\d+_\d+_\d+(?:_-?\d+)?$"))continue;
+     var marker=Path.ChangeExtension(file,"trip");
+     if(!File.Exists(marker))File.WriteAllText(marker,"");
+    }
+    File.Delete(file);count++;
+   }
+  }
+  return count;
+ }
+ static void StartRetention(){
+  Action prune=delegate{try{PurgeShots(false);}catch(Exception ex){RoadTrace("Очистка снимков: "+ex.Message);}};
+  prune();
+  var timer=new DispatcherTimer{Interval=TimeSpan.FromMinutes(15)};
+  timer.Tick+=delegate{prune();};timer.Start();
+ }
+ static bool ConfirmRemoval(Window w,string text){
+  return MessageBox.Show(w,text,"FishHUD",MessageBoxButton.YesNo,MessageBoxImage.Warning,MessageBoxResult.No)==MessageBoxResult.Yes;
+ }
+ static void Uninstall(Window w){
+  string exe=System.Reflection.Assembly.GetExecutingAssembly().Location;
+  if(!ConfirmRemoval(w,"Удалить оверлей с этого компьютера?\n\n"+exe+"\n"+folder+"\n\nБудут удалены локальные журналы, снимки, настройки и ключ регистрации. Данные на сайте сохранятся."))return;
+  if(!ConfirmRemoval(w,"Вы уверены? Отменить удаление нельзя. При повторной установке потребуется регистрация."))return;
+  try{
+   var start=new System.Diagnostics.ProcessStartInfo(Path.Combine(Environment.SystemDirectory,@"WindowsPowerShell\v1.0\powershell.exe")){
+    UseShellExecute=false,CreateNoWindow=true,WorkingDirectory=Environment.SystemDirectory,
+    Arguments=@"-NoProfile -NonInteractive -Command ""$ErrorActionPreference='Stop';try{
+    $proc=Get-Process -Id $env:HUD_PROCESS -ErrorAction SilentlyContinue
+    if($proc){$proc.WaitForExit()}
+    $root=Join-Path ([Environment]::GetFolderPath('LocalApplicationData')) 'FishOver'
+    $exe=$env:HUD_EXECUTABLE
+    if((Get-FileHash -LiteralPath $exe).Hash -ne $env:HUD_HASH){throw 'Executable changed'}
+    $prices=Join-Path (Split-Path -LiteralPath $exe) 'prices.csv'
+    if(Test-Path -LiteralPath $root){
+     if((Get-Item -LiteralPath $root).Attributes -band [IO.FileAttributes]::ReparsePoint){throw 'Unexpected link'}
+     if(Get-ChildItem -LiteralPath $root -Recurse -Force -Attributes ReparsePoint){throw 'Unexpected link'}
+     Remove-Item -LiteralPath $root -Recurse -Force
+    }
+    if((Test-Path -LiteralPath $prices) -and (Get-FileHash -LiteralPath $prices).Hash -eq '2EE19C53CB08FC53298CA0C6FD0C1CBE6E091124F7B747CECF44DDE482AA7A05'){Remove-Item -LiteralPath $prices}
+    if(Test-Path -LiteralPath $exe){Remove-Item -LiteralPath $exe}
+    }catch{Add-Type -AssemblyName PresentationFramework;[System.Windows.MessageBox]::Show($_.Exception.Message,'Ошибка удаления FishHUD')}"""
+   };
+   start.EnvironmentVariables["HUD_PROCESS"]=System.Diagnostics.Process.GetCurrentProcess().Id.ToString();
+   start.EnvironmentVariables["HUD_EXECUTABLE"]=exe;
+   start.EnvironmentVariables["HUD_HASH"]=Digest(File.ReadAllBytes(exe));
+   System.Diagnostics.Process.Start(start);
+   Application.Current.Shutdown();
+  }catch(Exception ex){MessageBox.Show(w,ex.Message,"Ошибка удаления");}
+ }
  static Window Settings(){
   var w=Layer(@"<ScrollViewer Name='scroll' VerticalScrollBarVisibility='Auto'><StackPanel>
 <TextBlock FontSize='22' FontWeight='SemiBold'>Настройки FishHUD</TextBlock>
@@ -52,7 +112,10 @@ partial class Fish {
 <Expander Header='Горячие клавиши · Ctrl + Shift' Foreground='White' Margin='0,0,0,12'><StackPanel Name='bindings'/></Expander>
 <Button Name='ok' IsDefault='True'>Сохранить</Button>
 <Button Name='update' Margin='0,12,0,0' Background='{DynamicResource HudAction}' Foreground='White'/>
+<TextBlock TextWrapping='Wrap' Foreground='{DynamicResource HudHint}' Margin='0,14,0,2'>Снимки хранятся на компьютере 3 дня. Очистка оставит записи в журналах.</TextBlock>
+<Button Name='cache' Margin='0,6,0,0' Background='{DynamicResource HudAction}' Foreground='White'>Очистить кэш</Button>
 <Button Name='clear' Margin='0,6,0,0' Background='{DynamicResource HudAction}' Foreground='#FFBDBD'>Очистить историю рыбалки…</Button>
+<Button Name='removeHud' Margin='0,6,0,0' Background='{DynamicResource HudAction}' Foreground='#FFBDBD'>Удалить оверлей</Button>
 </StackPanel></ScrollViewer>",445,false);
   Get<ScrollViewer>(w,"scroll").MaxHeight=Math.Max(200,SystemParameters.WorkArea.Height-80);
   var picker=Get<ComboBox>(w,"themeChoice");
@@ -96,6 +159,11 @@ partial class Fish {
   var update=Get<Button>(w,"update");
   update.Content="Проверить обновления · v"+Build.ToString(3);
   update.Click+=delegate{w.Close();if(checkUpdates!=null)checkUpdates();};
+  Get<Button>(w,"removeHud").Click+=delegate{Uninstall(w);};
+  Get<Button>(w,"cache").Click+=delegate{
+   if(!ConfirmRemoval(w,"Вы уверены? Все локальные снимки улова и рейсов будут удалены, включая ещё не отправленные. Журналы и данные сайта сохранятся."))return;
+   try{MessageBox.Show(w,"Удалено снимков: "+PurgeShots(true),"Кэш");}catch(Exception ex){MessageBox.Show(w,ex.Message,"Ошибка очистки");}
+  };
   Get<Button>(w,"clear").Click+=delegate{ClearHistory();};
   var field=Get<TextBox>(w,"nick");field.Text=manual;
   var player=Get<TextBox>(w,"player");

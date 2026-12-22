@@ -551,6 +551,7 @@ el('search').oninput=filterPlayers
 const explorer=serverExplorer()
 const pages=document.querySelectorAll('#pages button')
 function showPage(id){
+ if(id==='access')auditView()
  if(id==='external')explorer.open()
  for(const b of pages){
   const active=b.dataset.page===id
@@ -566,7 +567,7 @@ el('reset').onclick=()=>{car='';el('job').value=el('date').value='';historyRows(
 function renderRequests(requests=[]){
  const box=el('requests')
  box.replaceChildren()
- el('accessTab').textContent=requests.length?'Доступ · '+requests.length:'Доступ'
+ el('accessTab').textContent=requests.length?'Администрирование · '+requests.length:'Администрирование'
  if(!requests.length)add(box,'span','Новых заявок нет')
  for(const r of requests){
   const row=add(box,'div','','line')
@@ -658,6 +659,7 @@ async function poll(){
   el('logout').hidden=false;el('content').hidden=false;el('locked').hidden=true;el('status').textContent='●  Подключено'
  }catch{
   if(data){el('status').textContent='Нет связи · повтор через 10 с';return}
+  el('auditRows').replaceChildren();el('auditStats').replaceChildren();el('auditSearch').oninput=null;el('auditSearch').value=''
   el('managePass').hidden=true;explorer.clear();el('firstPass').close();el('createPass').reset();el('logout').hidden=true
   renderRequests([]);el('result').textContent='';data=null;el('player').value='';el('profile').textContent='История по дням';el('modal').close();fishDialog.close();marketKey='';el('photo').removeAttribute('src')
   delete el('atlasPlayer').dataset.key
@@ -682,12 +684,13 @@ function serverExplorer(){
  function paint(){
   list.replaceChildren()
   const term=query.value.trim().toLowerCase()
-  const filtered=rows.filter(r=>[r.name,r.id,r.familyName,r.tag,r.familyTag,r.model].join(' ').toLowerCase().includes(term))
+  const filtered=rows.filter(r=>[r.name,r.id,r.familyName,r.tag,r.familyTag,r.model,r.real].join(' ').toLowerCase().includes(term))
   filtered.sort((a,b)=>sort.value==='name'?a.name.localeCompare(b.name,'ru',{numeric:true}):sort.value==='rank'?a.rank-b.rank:(b[sort.value]||0)-(a[sort.value]||0))
   status.textContent=stamp+'  ·  Найдено '+fmt(filtered.length)
   for(const r of filtered.slice(0,limit)){
    const btn=add(list,'button')
-   add(btn,'b',r.name)
+   const title=add(btn,'b',r.name)
+   if(r.real&&r.real!==r.name)add(title,'span',r.real,'realName')
    add(btn,'span',market?'Продано '+fmt(r.soldCount):ranking?'Влияние '+fmt(r.influence):'Зона №'+r.zoneId)
    add(btn,'em',market?r.soldCount?price(r.averagePrice):'Нет продаж':ranking?'№ '+r.rank:family(r))
    add(btn,'span','›')
@@ -703,7 +706,7 @@ function serverExplorer(){
    market=!ranking&&!['mansions','captures','multipurpose'].includes(kind)
    const opts=market?{soldCount:'По продажам',averagePrice:'Сначала дорогие'}:ranking?{rank:'По месту'}:{controlStartTime:'Смена владельца'}
    for(const [key,label] of Object.entries({...opts,name:'По названию'}))sort.add(new Option(label,key))
-   for(const btn of el('feedNav').children)btn.classList.toggle('selected',btn.dataset.type===kind)
+   for(const btn of el('feedNav').querySelectorAll('button'))btn.classList.toggle('selected',btn.dataset.type===kind)
    status.textContent='Загрузка…'
   }
   try{
@@ -718,6 +721,7 @@ function serverExplorer(){
   body.replaceChildren()
   add(body,'small','RU9  /  '+types[kind].toUpperCase()+'  /  '+r.id)
   add(body,'h2',r.name)
+  if(r.real&&r.real!==r.name)add(body,'p',r.real)
   const grid=add(body,'div','','metrics')
   const metrics=market?{'Средняя цена':price(r.averagePrice),'Минимум':price(r.minPrice),'Максимум':price(r.maxPrice),'Продано':fmt(r.soldCount)}:ranking?{'Место':'№ '+r.rank,'Ранее':String(r.prevRank??'—'),'Влияние':fmt(r.influence)}:{'Семья':family(r),'Контроль с':r.controlStartTime?time(r.controlStartTime):'—'}
   for(const [label,value] of Object.entries(metrics)){
@@ -780,10 +784,41 @@ function serverExplorer(){
   }
  }
  for(const [type,label] of Object.entries(types)){
-  const btn=add(el('feedNav'),'button',label);btn.dataset.type=type;btn.onclick=()=>load(type)
+  const group=['items','vehicles','clothes'].includes(type)?0:['houses','apartments','offices','warehouses'].includes(type)?1:2
+  const btn=add(el('feedNav').children[group],'button',label);btn.dataset.type=type;btn.onclick=()=>load(type)
  }
  more.onclick=()=>{limit+=30;paint()}
  query.oninput=sort.onchange=()=>{limit=30;paint()}
  setInterval(()=>{if(data&&!el('external').hidden&&!view.open&&!document.hidden)load(kind)},180000)
  return {open:()=>load(kind),clear(){version++;rows=[];view.close();body.replaceChildren();list.replaceChildren();sort.replaceChildren();query.value='';status.textContent=''}}
 }
+async function auditView(){
+ const panel=el('auditRows')
+ panel.textContent='Загрузка…'
+ try{
+  const response=await fetch('/audit')
+  if(!response.ok)throw Error()
+  const info=await response.json()
+  if(!data?.canIssue)return
+  const grid=el('auditStats')
+  grid.replaceChildren()
+  for(const [label,value] of Object.entries({'База SQLite':(info.size/1048576).toFixed(1)+' МБ','Профили':info.owners,'Сеансы':info.sessions,'Снимки работ':info.shots})){
+   const box=add(grid,'div','','metric');add(box,'span',label);add(box,'b',String(value))
+  }
+  const filter=el('auditSearch')
+  filter.oninput=()=>{
+   panel.replaceChildren()
+   const hits=info.logs.filter(a=>[a.action,a.number,a.agent,a.status].join(' ').toLowerCase().includes(filter.value.trim().toLowerCase()))
+   if(!hits.length){panel.textContent='Нет событий';return}
+   const table=add(panel,'table')
+   const header=add(table,'tr')
+   for(const name of ['Время','Статик','Действие','Результат','Браузер','Cookie HUD'])add(header,'th',name)
+   for(const a of hits){
+    const tr=add(table,'tr')
+    for(const v of [new Date(a.at).toLocaleString('ru-RU'),a.number||'—',a.action,a.status===200?'Успешно':'Ошибка '+a.status,a.agent,a.hadCookie?'Есть':'Нет'])add(tr,'td',v)
+   }
+  }
+  filter.oninput()
+ }catch{panel.textContent='Журнал недоступен'}
+}
+el('refreshAudit').onclick=auditView

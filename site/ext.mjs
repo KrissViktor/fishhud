@@ -1,3 +1,4 @@
+const vehicles=JSON.parse(readFileSync(new URL('./vehicles.json',import.meta.url)))
 import {readFileSync,existsSync} from 'node:fs'
 const groups=['items','mansions','vehicles','multipurpose','captures','rating-organizations','houses','apartments','clothes','warehouses','offices']
 const keyFile='/data/majestic.key'
@@ -38,7 +39,10 @@ export function startFeed(db){
   if(!groups.includes(kind))return {}
   const status=sql('SELECT * FROM feed_status WHERE kind=?').get(kind)
   const rows=id?sql('SELECT * FROM feed_history WHERE kind=? AND id=? ORDER BY at DESC LIMIT 500').all(kind,id):sql('SELECT * FROM feed_now WHERE kind=?').all(kind)
-  return {status,rows:rows.map(r=>({...JSON.parse(r.body),id:r.id,at:r.at}))}
+  return {status,rows:rows.map(r=>{const row=JSON.parse(r.body)
+   if(kind==='vehicles'&&Object.hasOwn(vehicles,r.id)){row.real=row.name;row.name=vehicles[r.id]}
+   return {...row,id:r.id,at:r.at}
+  })}
  }
 }
 

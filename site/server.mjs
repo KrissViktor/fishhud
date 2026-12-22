@@ -95,6 +95,16 @@ setInterval(()=>{
 db.exec("CREATE TABLE IF NOT EXISTS hud_sync(device TEXT PRIMARY KEY REFERENCES devices(hash) ON DELETE CASCADE,version TEXT,lastSync INTEGER,offline INTEGER)")
 const issuer=id=>admin(id)&&sql('SELECT staticId FROM owners WHERE id=?').get(id)?.staticId==='276490'
 db.exec('CREATE TABLE IF NOT EXISTS passwords(owner INTEGER PRIMARY KEY REFERENCES owners ON DELETE CASCADE,salt TEXT,secret TEXT)')
+db.exec('CREATE TABLE IF NOT EXISTS audit(id INTEGER PRIMARY KEY,at INTEGER,action TEXT,number TEXT,status INTEGER,agent TEXT,hadCookie INTEGER);CREATE INDEX IF NOT EXISTS audit_time ON audit(at)')
+const actions={'/password':'Вход по паролю','/login':'Вход через HUD','/logout':'Выход','/password/change':'Смена пароля','/password/set':'Создание пароля','/password/reset':'Восстановление','/decide':'Решение по заявке','/revoke':'Отзыв доступа'}
+function logAccess(req,code){
+ if(req.method!=='POST'||!Object.hasOwn(actions,req.url))return
+ const number=req.auditId?sql('SELECT staticId FROM owners WHERE id=?').get(req.auditId)?.staticId:req.auditNumber
+ const ua=req.headers['user-agent']||''
+ const agent=(ua.match(/(?:Edg|Firefox|OPR)\/[0-9]+/)||ua.match(/(?:Chrome|Safari)\/[0-9]+/)||['Другой'])[0]+' · '+(ua.match(/Android|iPhone|iPad|Windows|Macintosh|Linux/)||['—'])[0]
+ sql('INSERT INTO audit(at,action,number,status,agent,hadCookie) VALUES(?,?,?,?,?,?)').run(Date.now(),actions[req.url],number||null,code,agent,+!!req.hadCookie)
+}
+setInterval(()=>sql('DELETE FROM audit WHERE at<?').run(Date.now()-90*day),3600000).unref()
 const setup=new Map(), attempts=new Map()
 setInterval(()=>{
  for(const map of [setup,attempts])for(const [k,v] of map)if(v.until<Date.now())map.delete(k)
@@ -106,6 +116,7 @@ async function password(req,res,send,sessionHash,flags){
  for await(const chunk of req){if((size+=chunk.length)>2048)return send(413);chunks.push(chunk)}
  const {number,password,current}=JSON.parse(Buffer.concat(chunks).toString())
  if(typeof number!=='string'||!/^\d{1,12}$/.test(number)||typeof password!=='string'||password.length<8||password.length>128)return send(400)
+ req.auditId=null;req.auditNumber=number
  const creating=req.url==='/password/set',changing=req.url==='/password/change',writing=req.url!=='/password'
  const lookup=()=>sql('SELECT o.id,d.hash,p.salt,p.secret FROM owners o JOIN devices d ON d.owner=o.id LEFT JOIN passwords p ON p.owner=o.id WHERE o.staticId=? AND o.seen>0 ORDER BY d.rowid LIMIT 1').get(number)
  const user=lookup()
@@ -160,6 +171,7 @@ const script=readFileSync(new URL('./app.js',import.meta.url))
 const clean=s=>typeof s==='string' && s.length<=150
 const server=createServer(async(req,res)=>{
  const send=(code,data='',type='application/json')=>{
+  try{logAccess(req,code)}catch{console.error("Audit write failed")}
   res.writeHead(code,{'Content-Type':type,'Cache-Control':'no-store','X-Content-Type-Options':'nosniff','Referrer-Policy':'no-referrer','Content-Security-Policy':"default-src 'self'; style-src 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'"})
   res.end(typeof data==='object'&&!Buffer.isBuffer(data)?JSON.stringify(data):data)
  }
@@ -168,6 +180,7 @@ const server=createServer(async(req,res)=>{
  const cookie=(req.headers.cookie||'').match(/(?:^|; *)hud=([a-f0-9]{64})(?:;|$)/)?.[1]
  const sessionHash=cookie&&digest(cookie)
  const browser=cookie&&sql('SELECT owner AS id,expires AS end FROM browser_sessions WHERE hash=? AND expires>?').get(sessionHash,Date.now())
+ req.hadCookie=!!cookie;req.auditId=path==='/login'?null:browser?.id
  const flags='; HttpOnly; SameSite=Strict; Path=/'+(secure?'; Secure':'')
  if(path==='/password'||['/password/set','/password/change','/password/reset'].includes(path))return await password(req,res,send,sessionHash,flags)
  if(path==='/logout'&&req.method==='POST'){
@@ -248,6 +261,14 @@ const server=createServer(async(req,res)=>{
    const icon=sql('SELECT jpeg FROM icons WHERE name=?').get(decodeURIComponent(path.slice(6)))
    return icon?send(200,Buffer.from(icon.jpeg),'image/jpeg'):send(404)
   }
+  if(path==='/audit'){
+   if(!issuer(session.id))return send(403)
+   return send(200,{size:sql('PRAGMA page_count').get().page_count*sql('PRAGMA page_size').get().page_size,
+    sessions:sql('SELECT count(*) n FROM browser_sessions WHERE expires>?').get(Date.now()).n,
+    owners:sql('SELECT count(*) n FROM owners').get().n,
+    shots:sql('SELECT count(*) n FROM events WHERE photo IS NOT NULL').get().n,
+    logs:sql('SELECT * FROM audit ORDER BY id DESC LIMIT 1000').all()})
+  }
   if(path.startsWith('/external/'))return send(200,external(new URL(path,origin)))
   if(path==='/data')return send(200,{
    account:sql('SELECT staticId,EXISTS(SELECT 1 FROM passwords WHERE owner=owners.id) AS hasPassword FROM owners WHERE id=?').get(session.id),
@@ -324,6 +345,7 @@ const server=createServer(async(req,res)=>{
   const sid=token()
   if(cookie)sql('DELETE FROM browser_sessions WHERE hash=?').run(sessionHash)
   sql('INSERT INTO browser_sessions VALUES(?,?,?,?,?)').run(digest(sid),t.id,t.device,t.login,Date.now()+7*day)
+  req.auditId=t.id
   setup.set(digest(sid),{until:Date.now()+600000})
     res.setHeader('Set-Cookie','hud='+sid+flags)
   return send(200,{})

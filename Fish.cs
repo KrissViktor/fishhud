@@ -196,6 +196,7 @@ partial class Fish {
    tray.Icon=icon;
    tray.ContextMenuStrip=menu;
    tray.Visible=true;
+   StartRetention();
    try{return app.Run();}
    finally{tray.Visible=false;}
   }
@@ -476,6 +477,7 @@ partial class Fish {
    var c=rows.SelectedItem as Catch;
    if(c==null)return;
    try{
+    if(!File.Exists(c.Shot)){MessageBox.Show(w,"Снимок удалён из кэша.");return;}
     var image=new System.Windows.Media.Imaging.BitmapImage();
     using(var file=File.OpenRead(c.Shot)){
      image.BeginInit();
@@ -721,6 +723,15 @@ partial class Fish {
       folder=Path.Combine(Path.GetTempPath(),Guid.NewGuid().ToString("N"));
       Directory.CreateDirectory(folder);
       try{
+       var recent=Path.Combine(folder,Guid.NewGuid()+".jpg");
+       var old=Path.Combine(folder,Guid.NewGuid()+".jpg");
+       var cacheDir=Directory.CreateDirectory(Path.Combine(folder,"Trips")).FullName;
+       var receipt=Path.Combine(cacheDir,"1_2_3_4_5_6_7.png");
+       File.WriteAllText(old,"old");File.WriteAllText(recent,"new");File.WriteAllText(receipt,"trip");
+       File.SetLastWriteTimeUtc(old,DateTime.UtcNow.AddDays(-4));
+       if(PurgeShots(false)!=1||File.Exists(old)||!File.Exists(recent))throw new Exception("retention");
+       if(PurgeShots(true)!=2||File.Exists(receipt)||!File.Exists(Path.ChangeExtension(receipt,"trip")))throw new Exception("cache");
+       File.Delete(Path.ChangeExtension(receipt,"trip"));Directory.Delete(cacheDir);
        TestThemes();
        TestMarketMarks();
        Overlay.TestStatus();

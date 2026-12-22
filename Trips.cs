@@ -203,7 +203,7 @@ partial class Overlay {
  void LoadTrips(){
  if(!Directory.Exists(folder))return;
  try{
- foreach(string file in Directory.GetFiles(folder,"*.png").OrderBy(x=>x)){
+ foreach(string file in Directory.GetFiles(folder,"*.png").Concat(Directory.GetFiles(folder,"*.trip").Select(p=>Path.ChangeExtension(p,"png"))).Distinct(StringComparer.OrdinalIgnoreCase).OrderBy(x=>x)){
  var p=Path.GetFileNameWithoutExtension(file).Split('_');
  if(p.Length!=6&&p.Length!=7)continue;
  var t=Trip.Parse(string.Join("|",p.Skip(2).Take(4)));
