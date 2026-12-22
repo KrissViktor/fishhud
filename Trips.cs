@@ -257,40 +257,4 @@ partial class Overlay {
   Set("details",note!=""?note:"История рейсов    "+Fish.Shortcut(4));
  }
  static string Stamp(Trip t){return new DateTime(t.time,DateTimeKind.Utc).ToLocalTime().ToString("dd.MM.yy HH:mm:ss");}
- internal void History(){
- using(var f=new Form{Text="Сессии рейсов   ·   Нажмите на рейс для просмотра отчёта",ClientSize=new Size(1070,650),StartPosition=FormStartPosition.CenterScreen,TopMost=true}){
- var grid=new DataGridView{Dock=DockStyle.Fill,ReadOnly=true,RowHeadersVisible=false,AllowUserToAddRows=false,AllowUserToDeleteRows=false,SelectionMode=DataGridViewSelectionMode.FullRowSelect,MultiSelect=false,BackgroundColor=Color.White,Font=new Font("Segoe UI",10),ColumnHeadersHeight=38};
- grid.RowTemplate.Height=36;
- foreach(var title in new[]{"","Дата и время","Рейсы","Км","Опыт","Очки навыка","Заработок","В пути","Отчёт"}){
- int i=grid.Columns.Add("c"+grid.Columns.Count,title);
- grid.Columns[i].Width=new[]{42,185,75,72,78,130,132,121,172}[i];
- grid.Columns[i].SortMode=DataGridViewColumnSortMode.NotSortable;
- }
- var expanded=new HashSet<long>();
- Action fill=delegate{
- grid.Rows.Clear();
- foreach(var group in trips.GroupBy(t=>t.session).OrderByDescending(x=>x.Key)){
- bool open=expanded.Contains(group.Key);
- var row=grid.Rows[grid.Rows.Add(open?"−":"+",Stamp(group.First()),group.Count(),group.Sum(t=>t.km),group.Sum(t=>t.xp),group.Sum(t=>t.skill),"$ "+group.Sum(t=>t.pay).ToString("N0"),Elapsed(group),session==group.Key?"Текущая":"Завершена")];
- row.Tag=group.Key;row.DefaultCellStyle.BackColor=Fish.TableColor("Session",Color.FromArgb(43,82,92));
- if(open){int n=0;foreach(var t in group)grid.Rows[grid.Rows.Add("",Stamp(t),"№ "+(++n),t.km,t.xp,t.skill,"$ "+t.pay.ToString("N0"),Elapsed(new[]{t}),"Открыть снимок")].Tag=t;}
- }};
- grid.CellClick+=delegate(object sender,DataGridViewCellEventArgs e){
- if(e.RowIndex<0)return;
- var tag=grid.Rows[e.RowIndex].Tag;
- if(tag is long){long id=(long)tag;if(!expanded.Add(id))expanded.Remove(id);fill();return;}
- var t=(Trip)tag;
- if(!File.Exists(t.path)){MessageBox.Show(f,"Файл снимка отсутствует");return;}
- using(var image=new Bitmap(t.path))using(var preview=new Form{Text=Stamp(t),ClientSize=new Size(800,Math.Min(984,Screen.FromControl(f).WorkingArea.Height-80)),StartPosition=FormStartPosition.CenterParent,BackgroundImage=image,BackgroundImageLayout=ImageLayout.Zoom,BackColor=Color.Black})preview.ShowDialog(f);
- };
- Theme(f,grid);fill();f.Controls.Add(grid);f.ShowDialog();
- }}
 }
-
-
-
-
-
-
-
-

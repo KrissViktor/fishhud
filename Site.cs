@@ -1,4 +1,5 @@
 using System.Security.Cryptography;
+using System.Globalization;
 using System.Text.RegularExpressions;
 using System;
 using System.IO;
@@ -48,7 +49,7 @@ partial class Overlay {
   }
   foreach(var t in trips){
    var at=new DateTime(t.time,DateTimeKind.Utc);
-   yield return new Activity{id="t"+t.time,day=at.ToLocalTime().ToString("yyyy-MM-dd"),job="truck",label="Рейс · "+t.km+" км",quantity=t.km,pay=t.pay,seconds=Math.Max(0,t.seconds),file=t.path};
+   yield return new Activity{id="t"+t.time,day=at.ToLocalTime().ToString("yyyy-MM-dd"),job="truck",clock=at.ToLocalTime().ToString("HH:mm:ss",CultureInfo.InvariantCulture),sessionStart=new DateTime(t.session>0&&t.session<=DateTime.MaxValue.Ticks?t.session:t.time,DateTimeKind.Utc).ToLocalTime().ToString("yyyy-MM-dd'T'HH:mm:ss",CultureInfo.InvariantCulture),label="Рейс · "+t.km+" км",quantity=t.km,pay=t.pay,seconds=Math.Max(0,t.seconds),file=t.path};
   }
  }
 }

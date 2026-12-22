@@ -79,7 +79,7 @@ partial class Fish {
   card.SizeChanged+=delegate{card.Top=Math.Max(0,(SystemParameters.PrimaryScreenHeight-card.ActualHeight)/2);};
   return card;
  }
- static Window Layer(string body,int width,bool passive){
+ internal static Window Layer(string body,int width,bool passive){
   var w=(Window)XamlReader.Parse(@"<Window xmlns='http://schemas.microsoft.com/winfx/2006/xaml/presentation' WindowStyle='None' AllowsTransparency='True' Background='Transparent' Topmost='True' ShowInTaskbar='False' ResizeMode='NoResize' SizeToContent='Height' FontFamily='Segoe UI' FontSize='14' Foreground='{DynamicResource HudText}'>
 <Window.Resources>
 <Style TargetType='Button'><Setter Property='Background' Value='{DynamicResource HudButtonFill}'/><Setter Property='Foreground' Value='{DynamicResource HudButtonText}'/><Setter Property='BorderThickness' Value='0'/><Setter Property='Padding' Value='12,7'/><Setter Property='FontWeight' Value='SemiBold'/></Style>
@@ -103,11 +103,11 @@ partial class Fish {
     else w.Close();
     e.Handled=true;
    }};
-   w.Closed+=delegate{panel=null;};
+   w.Closed+=delegate{if(panel==w)panel=null;};
   }
   return w;
  }
- static T Get<T>(Window w,string id){return (T)w.FindName(id);}
+ internal static T Get<T>(Window w,string id){return (T)w.FindName(id);}
  [DllImport("user32.dll")] static extern bool DestroyIcon(IntPtr icon);
  static Icon FishIcon(){
   using(var bmp=new Bitmap(32,32))
@@ -317,7 +317,7 @@ partial class Fish {
   catch(Exception e){MessageBox.Show("Запись удалена. Не удалось очистить файл на диске. "+e.Message);}
  }
  static Window History(){
-  var w=Layer(@"<StackPanel Name='listView'><Grid><TextBlock FontSize='23' FontWeight='SemiBold'>Журнал рыбалки</TextBlock><Button Name='exit' HorizontalAlignment='Right'>Закрыть   Esc</Button></Grid>
+  var w=Journal("Журнал рыбалки","РЫБАЛКА",@"<StackPanel Name='listView'>
 <ScrollViewer Name='scroll' VerticalScrollBarVisibility='Auto' Margin='0,14,0,0'>
 <StackPanel Name='sessions'><DataGrid Name='rows' Height='260' AutoGenerateColumns='False' IsReadOnly='True' SelectionMode='Extended' HeadersVisibility='Column' Background='{DynamicResource HudCanvas}' RowBackground='{DynamicResource HudRow}' AlternatingRowBackground='{DynamicResource HudStripe}' Foreground='White' GridLinesVisibility='None' RowHeight='32' BorderThickness='0'>
 <DataGrid.ColumnHeaderStyle><Style TargetType='DataGridColumnHeader'><Setter Property='Background' Value='{DynamicResource HudHeader}'/><Setter Property='Padding' Value='0,6'/><Setter Property='Foreground' Value='White'/></Style></DataGrid.ColumnHeaderStyle>
@@ -325,28 +325,36 @@ partial class Fish {
 <DataGridTextColumn Header='Время' Binding='{Binding Time}' Width='88'/>
 <DataGridTextColumn Header='Рыба' Binding='{Binding Name}' Width='*'/>
 <DataGridTextColumn Header='Тип улова' Binding='{Binding Kind}' Width='167'/>
-<DataGridTextColumn Header='Граммы' Binding='{Binding Weight}' Width='85'/>
-<DataGridTextColumn Header='$/г' Binding='{Binding UnitPrice}' Width='66'/>
+<DataGridTextColumn Header='Вес, г' Binding='{Binding Weight}' Width='85'/>
+<DataGridTextColumn Header='$/г' Binding='{Binding UnitPrice}' Width='92'/>
 <DataGridTextColumn Header='Оценка' Binding='{Binding Estimate}' Width='125'/>
 <DataGridTextColumn Header='Итого' Binding='{Binding Sale}' Width='125'/>
 </DataGrid.Columns></DataGrid></StackPanel></ScrollViewer>
 <StackPanel Orientation='Horizontal' Margin='0,16,0,0'>
-<Button Name='shot'>Снимок</Button><Button Name='species' Margin='8,0'>Этот вид</Button><Button Name='all'>Все непроданные</Button><TextBlock Name='selected' Width='184' Margin='16,6,0,0'>Выделено: 0</TextBlock><TextBox Name='amount' Width='108'/><Button Name='save' Margin='10,0,0,0'>Сохранить</Button></StackPanel>
-<DockPanel Margin='0,10,0,0'><Button DockPanel.Dock='Right' Name='removeFish' Background='#FFB7B7' IsEnabled='False'>Удалить запись</Button>
+<Button Name='shot' Background='{DynamicResource HudAction}' Foreground='White'>Снимок</Button><Button Name='species' Background='{DynamicResource HudAction}' Foreground='White' Margin='8,0'>Этот вид</Button><Button Name='all' Background='{DynamicResource HudAction}' Foreground='White'>Все непроданные</Button><TextBlock Name='selected' Width='184' Margin='16,6,0,0'>Выделено: 0</TextBlock><TextBox Name='amount' Width='108'/><Button Name='save' Margin='10,0,0,0'>Сохранить</Button></StackPanel>
+<DockPanel Margin='0,10,0,0'><Button DockPanel.Dock='Right' Name='removeFish' Background='{DynamicResource HudAction}' Foreground='#FFFFAFAF' IsEnabled='False'>Удалить запись</Button>
 <CheckBox Name='releaseFish' Foreground='White' VerticalAlignment='Center' IsEnabled='False'>Отпущен</CheckBox>
 <TextBlock Margin='20,0,0,0' Foreground='{DynamicResource HudSecondary}' VerticalAlignment='Center'>≈ оценка вместо суммы продажи · Отпущенные рыбы не входят в итог</TextBlock></DockPanel></StackPanel>
 <StackPanel Name='viewer' Visibility='Collapsed'>
 <Grid Margin='0,0,0,10'><TextBlock Name='caption' FontSize='18' VerticalAlignment='Center'/><Button Name='back' HorizontalAlignment='Right'>Назад   Esc</Button></Grid>
 <Image Name='pic' Stretch='Uniform'/>
-</StackPanel>",910,false);
+</StackPanel>");
   var sessions=Get<StackPanel>(w,"sessions");var rows=Get<DataGrid>(w,"rows");
   var amount=Get<TextBox>(w,"amount");
-  Get<Button>(w,"exit").Click+=delegate{w.Close();};
-  Get<ScrollViewer>(w,"scroll").Height=Math.Max(180,Math.Min(490,SystemParameters.PrimaryScreenHeight-260));
+  StyleJournal(rows,3,4,5,6);rows.FrozenColumnCount=1;
+  Get<ScrollViewer>(w,"scroll").MaxHeight=Math.Max(140,Math.Min(490,SystemParameters.WorkArea.Height-330));
   rows.Visibility=Visibility.Collapsed;
   var headers=new Dictionary<Trip,Button>();
   Trip expanded=null;
+  string previous=null;
   Action summary=delegate{
+   var kept=trips.SelectMany(t=>t.Kept).ToList();
+   string income=(kept.Any(x=>!x.Paid.HasValue&&x.Value.HasValue)?"≈ ":"")+Catch.Money(kept.Sum(x=>x.Income??0m))+(kept.Any(x=>!x.Income.HasValue)?" + ?":"");
+   string signature=income+"|"+trips.Count+"|"+kept.Count+"|"+kept.Sum(x=>(long)x.Grams);
+   if(previous!=signature){
+    Metrics(w,"Итого",income,"Сессий",trips.Count.ToString(),"В улове",kept.Count.ToString(),"Вес",(kept.Sum(x=>(long)x.Grams)/1000m).ToString("N3")+" кг");
+    previous=signature;
+   }
    var now=DateTime.UtcNow;
    foreach(var pair in headers){
     var t=pair.Key;
@@ -360,16 +368,16 @@ partial class Fish {
   };
   Func<string[],Grid> makeGrid=labels=>{
    var grid=new Grid();
-   int[] widths={36,102,156,100,54,78,151,145};
+   int[] widths={32,110,162,112,62,104,197,196};
    for(int i=0;i<widths.Length;i++){
-    grid.ColumnDefinitions.Add(new ColumnDefinition{Width=new GridLength(widths[i])});
-    var text=new TextBlock{Text=labels[i],FontSize=13};
+    grid.ColumnDefinitions.Add(new ColumnDefinition{Width=new GridLength(widths[i],GridUnitType.Star)});
+    var text=new TextBlock{Text=labels[i],FontSize=13,TextAlignment=i>=4?TextAlignment.Right:TextAlignment.Left,TextTrimming=TextTrimming.CharacterEllipsis};
     Grid.SetColumn(text,i);grid.Children.Add(text);
    }
    return grid;
   };
   var titles=makeGrid(new[]{"","Дата","Начало – конец","Длительность","Рыб","Вес, кг","Оценка","Итого"});
-  titles.Margin=new Thickness(10,4,0,10);
+  titles.Margin=new Thickness(12,4,12,10);titles.SetResourceReference(TextBlock.ForegroundProperty,"HudHint");
   sessions.Children.Add(titles);
   if(trips.Count==0)sessions.Children.Add(new TextBlock{Text="Пока нет записей. "+Shortcut(0)+" — записать улов."});
   Action<bool> selectGroup=same=>{
@@ -392,7 +400,7 @@ partial class Fish {
    bool one=rows.SelectedItems.Count==1;
    release.IsEnabled=remove.IsEnabled=one;
    release.IsChecked=one&&c.Released;
-   Get<Button>(w,"shot").IsEnabled=one;
+   Get<Button>(w,"shot").IsEnabled=one&&File.Exists(c.Shot);
    Get<Button>(w,"save").IsEnabled=amount.IsEnabled=c!=null&&!rows.SelectedItems.Cast<Catch>().Any(x=>x.Released);
   };
   rows.SelectionChanged+=delegate{updateSelection();};
@@ -418,10 +426,8 @@ partial class Fish {
   };
   Get<Button>(w,"shot").IsEnabled=Get<Button>(w,"save").IsEnabled=amount.IsEnabled=false;
   foreach(var session in trips.AsEnumerable().Reverse()){
-   var header=new Button{Content=makeGrid(new string[8]),Tag=session,Margin=new Thickness(0,2,0,2),Padding=new Thickness(10,11,0,11),HorizontalContentAlignment=HorizontalAlignment.Left};
+   var header=new Button{Content=makeGrid(new string[8]),Tag=session,Margin=new Thickness(0,2,0,2),Padding=new Thickness(12,13,12,13),HorizontalContentAlignment=HorizontalAlignment.Stretch};
    header.Background=ThemeBrush("Session");
-   header.MouseEnter+=delegate{header.Foreground=System.Windows.Media.Brushes.Black;};
-   header.MouseLeave+=delegate{header.Foreground=ThemeBrush("Link");};
    header.Foreground=ThemeBrush("Link");
    headers.Add(session,header);sessions.Children.Add(header);
    header.Click+=delegate{
@@ -433,7 +439,7 @@ partial class Fish {
      sessions.Children.Insert(sessions.Children.IndexOf(header)+1,rows);
      rows.ItemsSource=session.AsEnumerable().Reverse().ToList();
      rows.SelectedIndex=0;
-     rows.Height=Math.Min(260,42+session.Count*32.0);
+     rows.Height=Math.Min(260,48+session.Count*40.0);
      rows.BringIntoView();
     }
     summary();
@@ -485,7 +491,7 @@ partial class Fish {
      image.StreamSource=file;
      image.EndInit();
     }
-    pic.MaxHeight=SystemParameters.PrimaryScreenHeight*.8;
+    pic.MaxHeight=SystemParameters.WorkArea.Height-275;
     pic.Source=image;
     Get<TextBlock>(w,"caption").Text=c.Time+"    "+c.Name+"    ·    "+c.Kind+"    ·    "+c.Weight+" г";
     toggle(true);
@@ -539,6 +545,11 @@ partial class Fish {
     if(test){
      if((System.Net.ServicePointManager.SecurityProtocol & System.Net.SecurityProtocolType.Tls12)==0)
       throw new Exception("TLS 1.2 unavailable on startup");
+     Overlay.TestJournals(args.Contains("--preview"));
+     if(args.Contains("--preview")){
+      for(int i=0;i<4;i++)Add(new Catch{Name="Прибрежный басс",At=DateTime.UtcNow.AddMinutes(i-4),Grams=1458,Rate=1.32m,Kind="Обычный"});
+      Overlay.RenderJournal(History(),"fishing");return 0;
+     }
      if(args.Length>2 && args[1]=="--journal"){
       foreach(var file in Directory.GetFiles(args[2],"*.xml"))
        using(var input=File.OpenRead(file))Add((Catch)xml.Deserialize(input));

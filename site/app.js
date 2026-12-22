@@ -453,12 +453,64 @@ function catchTable(session,rows,offset){
   const shot=add(tr,'td',r.shot?'':'—')
   shotButton(shot,r)
  }
- if(offset)wrap.scrollLeft=offset
+ if(offset)wrap.scrollTo(...offset)
+}
+const roadNumber=(n,digits=2)=>Number(n).toLocaleString('ru-RU',{maximumFractionDigits:digits})
+const roadDistance=rows=>roadNumber(rows.reduce((sum,r)=>sum+r.quantity,0))+' км'
+function roadTime(seconds){
+ if(!seconds)return '—'
+ return [Math.floor(seconds/3600),Math.floor(seconds/60)%60,Math.floor(seconds%60)].map(n=>String(n).padStart(2,'0')).join(':')
+}
+function roadTable(session,rows,offset){
+ const drive=rows[0].job==='drive'
+ const wrap=add(session,'div','','catch-scroll')
+ wrap.tabIndex=0
+ const table=add(wrap,'table','','catches roadTable '+(drive?'driveTable':'truckTable'))
+ table.setAttribute('aria-label',drive?'Расход топлива по машинам':'Доставки за сессию')
+ const head=table.createTHead().insertRow()
+ const labels=drive?['Автомобиль','Путь, км','В пути','Топливо, л','л/км','л/мин']:['Доставка','В пути','Путь, км','Доход за км','Заработок','Отчёт']
+ for(const name of labels)add(head,'th',name).scope='col'
+ const body=table.createTBody()
+ let fuel=0,complete=true
+ for(const [i,r] of rows.entries()){
+  const line=body.insertRow()
+  if(drive){
+   const [carName,tank]=vehicle(r).split(' · бак ')
+   const carCell=add(line,'td',carName)
+   if(tank)add(carCell,'small','Бак '+tank)
+   const used=r.label.split(' | ').at(-1).match(/·\s*(\d+(?:[.,]\d+)?)\s*л(?:\s|$)/)?.[1]
+   const litres=used==null?null:Number(used.replace(',','.'))
+   if(litres==null)complete=false
+   else fuel+=litres
+   add(line,'td',roadNumber(r.quantity))
+   add(line,'td',roadTime(r.seconds))
+   add(line,'td',litres==null?'—':roadNumber(litres))
+   add(line,'td',litres!=null&&r.quantity?roadNumber(litres/r.quantity,3):'—')
+   add(line,'td',litres!=null&&r.seconds?roadNumber(60*litres/r.seconds,3):'—')
+  }else{
+   add(line,'td',r.clock||'Рейс №'+(rows.length-i))
+   add(line,'td',roadTime(r.seconds))
+   add(line,'td',roadNumber(r.quantity))
+   add(line,'td',r.quantity?money(Math.round(r.pay/r.quantity)):'—')
+   add(line,'td',money(r.pay),'roadPay')
+   shotButton(add(line,'td',r.shot?'':'—'),r)
+  }
+ }
+ if(rows.length>1){
+  const foot=table.createTFoot().insertRow()
+  const km=rows.reduce((n,r)=>n+r.quantity,0)
+  const seconds=rows.every(r=>r.seconds>0)?rows.reduce((n,r)=>n+r.seconds,0):0
+  const pay=rows.reduce((n,r)=>n+r.pay,0)
+  const values=drive?[roadNumber(km),roadTime(seconds),complete?roadNumber(fuel):'—',complete&&km?roadNumber(fuel/km,3):'—',complete&&seconds?roadNumber(60*fuel/seconds,3):'—']:[roadTime(seconds),roadNumber(km),km?money(Math.round(pay/km)):'—',money(pay),'']
+  add(foot,'th','Итого').scope='row'
+  for(const value of values)add(foot,'td',value)
+ }
+ if(offset)wrap.scrollTo(...offset)
 }
 function historyRows(){
  dashboard();atlas()
  const root=el('history'),opened=[...root.querySelectorAll('details[open]')].map(e=>e.dataset.day)
- const offsets=new Map([...root.querySelectorAll('.catch-scroll')].map(n=>[n.parentElement.dataset.day,n.scrollLeft]))
+ const offsets=new Map([...root.querySelectorAll('.catch-scroll')].map(n=>[n.parentElement.dataset.day,[n.scrollLeft,n.scrollTop]]))
  root.replaceChildren()
  const tabs=el('tabs'),cars=el('cars'),player=el('player').value,job=el('job')
  tabs.replaceChildren();cars.replaceChildren()
@@ -508,7 +560,7 @@ function historyRows(){
  const stats=el('stats');stats.replaceChildren()
  const fishStats=catchStats(list)
  const metrics=[['Дней',new Set(list.map(r=>r.day)).size],['Записей',list.length],...fishStats]
- metrics.push(job.value==='drive'?['Пробег',list.reduce((v,r)=>v+r.quantity,0).toFixed(2)+' км']:['Итого',total(list)])
+ metrics.push(job.value==='drive'?['Пробег',roadDistance(list)]:['Итого',total(list)])
  for(const [label,value] of metrics){
   const box=add(stats,'article');add(box,'span',label);add(box,'strong',String(value))
  }
@@ -518,28 +570,29 @@ function historyRows(){
   const d=add(root,'details');d.dataset.day=day;d.open=opened.includes(day)
   const sessions=Object.groupBy(group,r=>[day,r.owner,r.job,r.sessionStart||'legacy'].join('/'))
   const known=Object.values(sessions).filter(rows=>rows[0].sessionStart).length
-  const dayTitle=add(d,'summary',[day.split('-').reverse().join('.'),known?'Сессий: '+known:'','Записей: '+group.length,total(group)].filter(Boolean).join('   ·   '))
+  const dayTitle=add(d,'summary','','logHeading')
+  add(dayTitle,'strong',day.split('-').reverse().join('.'))
+  add(dayTitle,'span',[known?'Сессий: '+known:'','Записей: '+group.length].filter(Boolean).join(' · '))
+  add(dayTitle,'b',group.every(r=>r.job==='drive')?roadDistance(group):total(group))
   fishSummary(dayTitle,group)
   for(const [key,rows] of Object.entries(sessions)){
    const first=rows.at(-1),last=rows[0]
    const s=add(d,'details');s.dataset.day=key;s.open=opened.includes(key)
-   const title=first.sessionStart?'Сессия '+first.clock+' – '+last.clock:first.job==='fish'?'Без данных о сессии':'За день'
-   const summary=add(s,'summary',[title,jobs[first.job],display(first.owner),'Записей: '+rows.length].join('   ·   '))
-   if(first.job!=='drive')add(summary,'b','   ·   '+total(rows))
+   const title=first.sessionStart?[...new Set([first.clock,last.clock].filter(Boolean))].join(' – '):'За день'
+   const summary=add(s,'summary','','logHeading')
+   add(summary,'strong',jobs[first.job])
+   add(summary,'span',[title,!player?display(first.owner):'','Записей: '+rows.length].filter(Boolean).join(' · '))
+   add(summary,'b',first.job==='drive'?roadDistance(rows):total(rows))
    fishSummary(summary,rows)
-   if(first.job==='fish'){
-    const draw=()=>{if(s.open&&!s.querySelector('table'))catchTable(s,rows,offsets.get(key))}
-    s.ontoggle=draw
-    draw()
-    continue
+   if(first.job!=='fish'){
+    const seconds=rows.every(r=>r.seconds>0)?rows.reduce((s,r)=>s+r.seconds,0):0
+    const note=[first.job==='truck'?roadDistance(rows):'',seconds?'В пути '+roadTime(seconds):''].filter(Boolean)
+    if(note.length)add(summary,'small',note.join('   ·   '),'breakdown')
    }
-   for(const r of rows){
-   const line=add(s,'div','','line')
-   if(r.clock)add(line,'time',r.clock)
-   add(line,'span',r.label,'description')
-   if(r.job!=='drive')add(line,'b',money(r.pay))
-   shotButton(line,r)
-   }
+   const renderTable=first.job==='fish'?catchTable:roadTable
+   const draw=()=>{if(s.open&&!s.querySelector('table'))renderTable(s,rows,offsets.get(key))}
+   s.ontoggle=draw
+   draw()
   }
  }
 }

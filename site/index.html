@@ -230,6 +230,33 @@ footer .majesticLink{color:#eee;text-decoration:underline;text-underline-offset:
 #ipDialog details{margin-top:12px;border:1px solid #404040;border-radius:12px;padding:12px}
 #ipDialog summary{cursor:pointer}#ipDialog summary span{float:right;color:#ff81a7}
 #ipDialog summary time{display:block;font-size:14px}
+
+.catch-scroll{border-radius:10px;max-height: min(60vh,570px);scrollbar-width:thin;padding-bottom:0;margin-bottom:12px}
+.catches{border-collapse:separate;border-spacing:0;font-size:14px}
+.catches thead th{position:sticky;top:0;background:#303033;z-index:1}
+.catches th,.catches td{padding:12px 10px}
+.catches td:nth-child(2){white-space:normal;min-width:145px}
+.catches .roadPay,.catches tfoot :is(th,td){color:#ff86ab;font-weight:650}
+.catches tfoot :is(th,td){background:#302127;border-bottom:0}
+.roadTable :is(td,th):nth-child(2),.driveTable :is(td,th):last-child{text-align:right;width:auto;min-width:0;font-weight:inherit;white-space:nowrap}
+.roadTable :is(td,th):first-child{width:100%;font-weight:600;min-width:105px}
+.driveTable td:first-child{min-width:160px;white-space:normal}
+.catches small{margin-top:3px;color:#c6c6c6}
+.catches button{border-radius:8px;padding:6px 12px}
+@media(max-width:640px){.catches td,.catches th{padding:9px 8px;font-size:13px}.roadTable :is(td,th):first-child{min-width:86px}.driveTable td:first-child{min-width:130px}}
+
+#history .logHeading{display:grid;grid-template-columns:16px minmax(125px,auto) 1fr auto;align-items:center;gap:4px 14px;padding:15px 0}
+#history .logHeading::before{content:'›';font:22px/1 sans-serif;color:var(--accent);text-align:center}
+#history details[open]>.logHeading::before{transform:rotate(90deg)}
+.logHeading span{color:#c6c6c6;font-size:13px;font-weight:400}
+.logHeading b{font-variant-numeric:tabular-nums;white-space:nowrap;color:#ff739c}
+.logHeading .breakdown{grid-column:2/-1;margin:0}
+#history details details{padding-bottom:1px}
+@media(max-width:680px){
+ #history .logHeading{grid-template-columns:12px 1fr auto;gap:5px 8px;font-size:14px}
+ .logHeading span{grid-row:2;grid-column:2/-1}
+ .logHeading b{grid-column:3;grid-row:1}
+}
 </style>
 <dialog id="firstPass"><h2>Создайте пароль</h2><p>В следующий раз можно войти без оверлея.</p><form class="credentials" id="createPass"><label>Статик<input readonly name="number" autocomplete="username" inputmode="numeric" pattern="[0-9]{1,12}" required></label>
 <label id="currentLabel">Текущий пароль<input name="current" type="password" autocomplete="current-password" maxlength="128" required></label><label>Новый пароль<input name="password" type="password" autocomplete="new-password" placeholder="От 8 символов" minlength="8" maxlength="128" required></label><label>Повторите пароль<input name="confirm" type="password" autocomplete="new-password" required></label><button>Сохранить пароль</button><output role="alert"></output></form><button id="forgot" type="button">Забыли пароль?</button><p hidden id="recoveryHelp">В трее нажмите правой кнопкой на HUD → «Открыть сайт». В новой вкладке в течение 10 минут выберите «Сменить пароль» → «Забыли пароль?».</p><form method="dialog"><button>Закрыть</button></form></dialog><main><header><div class="brand"><small>KrissViktor for</small><b><a class="majesticLink" href="https://majestic-rp.ru/" rel="noreferrer">Majestic</a> - <i>HUD</i></b></div><div><span id="status">Проверка доступа…</span> <button hidden id="managePass">Пароль</button> <button id="logout" hidden>Выйти</button></div></header>
