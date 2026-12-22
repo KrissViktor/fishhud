@@ -96,7 +96,7 @@ partial class Fish {
     }
     if(cents>0){
      rows[id]=cents;
-     marks.Add(new PointF((x+px(430))/(float)b.Width,(y+px(480))/(float)b.Height));
+     marks.Add(new PointF((x+px(572))/(float)b.Width,(y+px(144))/(float)b.Height));
     }
     line+=px(600);
    }
@@ -107,9 +107,40 @@ partial class Fish {
  static Dictionary<string,int> buyerQueue=new Dictionary<string,int>();
  static Dictionary<string,Tuple<int,DateTime>> buyerSent=new Dictionary<string,Tuple<int,DateTime>>();
  static bool buyerBusy;
+ static readonly Dictionary<string,int> localBuyer=new Dictionary<string,int>();
+ static bool localLoaded;
+ static string BuyerStatus="";
+ static bool SaveBuyer(Dictionary<string,int> rows){
+  try{
+   string file=Path.Combine(folder,"buyer.csv");
+   if(!localLoaded){
+    if(File.Exists(file))foreach(string line in File.ReadAllLines(file)){
+     var fields=line.Split(';');
+     int cents;
+     if(fields.Length==2&&BuyerMasks.Icons.ContainsKey(fields[0])&&int.TryParse(fields[1],out cents))localBuyer[fields[0]]=cents;
+    }
+    localLoaded=true;
+   }
+   if(rows.All(p=>localBuyer.ContainsKey(p.Key)&&localBuyer[p.Key]==p.Value))return true;
+   var next=new Dictionary<string,int>(localBuyer);
+   foreach(var p in rows)next[p.Key]=p.Value;
+   File.WriteAllLines(file+".tmp",next.Select(p=>p.Key+";"+p.Value));
+   if(File.Exists(file))File.Replace(file+".tmp",file,null);else File.Move(file+".tmp",file);
+   foreach(var p in rows)localBuyer[p.Key]=p.Value;
+   return true;
+  }catch(IOException){return false;}catch(UnauthorizedAccessException){return false;}
+ }
+ static string BuyerMessage(Dictionary<string,int> rows){
+  if(rows==null||rows.Count==0)return "";
+  string local=SaveBuyer(rows)?"":" · ошибка записи на диск";
+  var prefix="Считано "+rows.Count+" · ";
+  if(string.IsNullOrEmpty(key))return prefix+"нужна авторизация"+local;
+  if(DateTime.UtcNow<buyerRetry)return prefix+"нет подтверждения · повтор через "+Math.Ceiling((buyerRetry-DateTime.UtcNow).TotalSeconds)+" с"+local;
+  return prefix+(rows.Keys.Any(id=>buyerQueue.ContainsKey(id))?"отправка…":"сохранено на сайте")+local;
+ }
  static DateTime buyerRetry;
  static async void UploadBuyer(Dictionary<string,int> prices){
-  if(!enabled||string.IsNullOrEmpty(key)){buyerQueue.Clear();return;}
+  if(string.IsNullOrEmpty(key)){buyerQueue.Clear();return;}
   if(prices!=null)foreach(var p in prices){
    Tuple<int,DateTime> last;
    if(!buyerSent.TryGetValue(p.Key,out last)||last.Item1!=p.Value||last.Item2<DateTime.UtcNow)
@@ -119,7 +150,9 @@ partial class Fish {
   buyerBusy=true;
   var rows=buyerQueue.Select(p=>new{id=p.Key,cents=p.Value}).ToArray();
   try{
-   await Task.Run(()=>Send("/buyer",new{rows}));
+   var response=await Task.Run(()=>Send("/buyer",new{rows}));
+   var ack=new System.Web.Script.Serialization.JavaScriptSerializer().Deserialize<Dictionary<string,int>>(response);
+   if(ack==null||!ack.ContainsKey("received")||ack["received"]!=rows.Length)throw new InvalidDataException();
    nextQuotes=DateTime.UtcNow.AddSeconds(2);
    foreach(var p in rows){
     buyerSent[p.id]=Tuple.Create(p.cents,DateTime.UtcNow.AddMinutes(5));

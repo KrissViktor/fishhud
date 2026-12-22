@@ -41,6 +41,11 @@ partial class Fish {
     Canvas.SetLeft(badge,point.X*width-d/2);Canvas.SetTop(badge,point.Y*height-d/2);
     canvas.Children.Add(badge);
    }
+   if(cacheKey=="buyer"&&BuyerStatus!=""){
+    var status=new TextBlock{Text=BuyerStatus,FontSize=d*.53,Foreground=System.Windows.Media.Brushes.White};
+    Canvas.SetLeft(status,width/2-5*d);Canvas.SetTop(status,height/9-d*.35);
+    canvas.Children.Add(status);
+   }
    drawnMarket=marketMarks;
   }
  }

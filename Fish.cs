@@ -600,6 +600,14 @@ partial class Fish {
      var a=line.Split(';');decimal r;
      prices.Add(a[0],Number(a[1],out r)?(decimal?)r:null);
     }
+    // The automatic updater replaces only the executable. Preserve local rates.
+    using(var catalog=new StreamReader(typeof(Fish).Assembly.GetManifestResourceStream("prices.csv"))){
+     string entry;
+     while((entry=catalog.ReadLine())!=null){
+      var species=entry.Split(';')[0];
+      if(!prices.ContainsKey(species))prices.Add(species,null);
+     }
+    }
     if(test){
      if((System.Net.ServicePointManager.SecurityProtocol & System.Net.SecurityProtocolType.Tls12)==0)
       throw new Exception("TLS 1.2 unavailable on startup");

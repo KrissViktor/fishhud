@@ -152,6 +152,9 @@ try{
  assert.equal(fresh.changes.length,1)
  assert.equal(fresh.changes[0].cents,81)
  assert.equal((await post('/sync',info,key2,'b'.repeat(64))).status,409)
+ const newFish=['Зеркальный карп','Сазан','Голавль','Стерлядь'].map((name,i)=>({name,base:0,cents:[58,63,76,98][i]}))
+ const fishSnapshot=await (await post('/prices',{changes:newFish})).json()
+ for(const fish of newFish)assert.equal(fishSnapshot.prices.find(p=>p.name===fish.name).cents,fish.cents)
  const car='1234567812345678'
  await post('/sync',{...info,data:[{...row,job:'drive',id:'d20261219'+car}]})
  const url='/car/1/'+car+'/1'

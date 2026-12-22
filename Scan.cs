@@ -372,6 +372,7 @@ partial class Fish {
    if(checkNumber)nextId=at.AddSeconds(5);
    ConfirmNumber(number);
    UploadBuyer(buyer);
+   BuyerStatus=BuyerMessage(buyer);
    ShowMarketMarks();
    if(found!=null&&found.Count>0)shopAt=DateTime.UtcNow;UpdateMarket(found);
    if(r.IsEmpty){
