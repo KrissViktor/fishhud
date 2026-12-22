@@ -7,6 +7,29 @@ import {once} from 'node:events'
 import {DatabaseSync} from 'node:sqlite'
 import assert from 'node:assert/strict'
 import {fileURLToPath} from 'node:url'
+import {collect} from './wiki.mjs'
+
+// A matching name or drawable alone must never transfer government permission.
+{
+ const ids=['0-10-0-0-1','0-10-1-0-1','0-11-0-0-1','0-10-0-1-1','0-10-0-0-0']
+ const texture=(hash,isStateAllowed)=>({textureIndex:0,imageUrl:'https://cdn.majestic-files.net/public/master/static/clothesImages/'+hash+'.webp',isStateAllowed})
+ const hat={type:'head',drawable:10,gender:'male',textures:[texture('abc',true)]}
+ const alt={type:'head',drawable:11,slug:'male-head-11',textures:[]}
+ const pages={
+  'male?page=1':{skip:0,total:1,results:[{...hat,variants:[alt]}]},
+  'male/head/10':{variants:[{...alt,textures:[texture('123',false)]}]},
+  'female?page=1':{skip:0,total:1,results:[{...hat,gender:'female',textures:[texture('def')]}]}
+ }
+ const {found,missingModel}=await collect(ids,async path=>pages[path])
+ assert.equal(missingModel,1)
+ assert.deepEqual(found,{
+  [ids[0]]:['abc',true,'head',10],
+  [ids[2]]:['123',false,'head',11],
+  [ids[3]]:['def',null,'head',10]
+ })
+ await assert.rejects(collect(ids,async()=>({skip:0,total:1,results:[]})),/Invalid catalog page/)
+ await assert.rejects(collect(ids,async path=>path==='male/head/10'?{}:pages[path]),/Unexpected variant/)
+}
 const dir=mkdtempSync(join(tmpdir(),'fishhud-'))
 const entry=fileURLToPath(new URL('server.mjs',import.meta.url))
 const env={...process.env,PORT:'18879',HUD_URL:'http://127.0.0.1:18879',HUD_DB:join(dir,'test.sqlite')}
