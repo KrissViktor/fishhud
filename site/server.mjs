@@ -82,6 +82,8 @@ function emptyIcon(img){
  return img.length<600+Math.ceil(w/16)*Math.ceil(h/16)*6
 }
 db.exec('CREATE TABLE IF NOT EXISTS listings(id TEXT PRIMARY KEY,price INTEGER,at INTEGER)')
+db.exec(`CREATE TABLE IF NOT EXISTS listing_history(id TEXT,price INTEGER,at INTEGER,PRIMARY KEY(id,at));
+ INSERT OR IGNORE INTO listing_history SELECT id,price,at FROM listings WHERE NOT EXISTS(SELECT 1 FROM listing_history h WHERE h.id=listings.id)`)
 function attachListings(rows){
  const prices=new Map(sql('SELECT * FROM listings').all().map(row=>[row.id,row]))
  for(const row of rows){
@@ -90,11 +92,17 @@ function attachListings(rows){
  }
  return rows
 }
-function withFishMarket(prices){
+function withFishMarket(prices,includeMissing=false){
  const normalize=s=>s.toLowerCase().replaceAll('ё','е')
  const names=new Map(prices.map(p=>[normalize(p.name),p]))
- for(const {body:raw,at} of sql("SELECT body,at FROM feed_now WHERE kind='items' AND id BETWEEN '862' AND '893' AND length(id)=3").all()){
-  const item=JSON.parse(raw),p=names.get(normalize(item.name))
+ for(const {body:raw,at,ask,askAt} of sql("SELECT f.body,f.at,l.price ask,l.at askAt FROM feed_now f LEFT JOIN listings l ON l.id=f.id WHERE f.kind='items' AND f.id BETWEEN '862' AND '893' AND length(f.id)=3").all()){
+  const item=JSON.parse(raw)
+  let p=names.get(normalize(item.name))
+  if(!p&&includeMissing&&Object.hasOwn(catalog,item.name)){
+   p={name:item.name,cents:0,changed:0}
+   prices.push(p)
+  }
+  if(p&&ask>0){p.askKg=ask;p.askAt=askAt}
   if(p&&item.soldCount>0&&item.averagePrice>0){
    p.marketKg=item.averagePrice
    p.marketAt=at
@@ -354,7 +362,11 @@ const server=createServer(async(req,res)=>{
   if(path==='/external/buyer'){
    const prices=new Map(sql('SELECT * FROM buyer_prices').all().map(row=>[row.id,row]))
    return send(200,Object.entries(buyerItems).map(([id,name])=>({id,name,...prices.get(id),
-    history:sql('SELECT cents,at FROM buyer_history WHERE id=? ORDER BY at DESC,rowid DESC LIMIT 10').all(id)})))
+    history:sql('SELECT cents,at FROM buyer_history WHERE id=? AND (at>=? OR at=(SELECT max(at) FROM buyer_history WHERE id=? AND at<?)) ORDER BY at DESC,rowid DESC').all(id,Date.now()-86400000,id,Date.now()-86400000)})))
+  }
+  if(path.startsWith('/external/scans?')){
+   const id=new URL(path,origin).searchParams.get('id')
+   return send(200,{rows:sql('SELECT price,at FROM listing_history WHERE id=? ORDER BY at DESC LIMIT 500').all(id)})
   }
   if(path==='/external/items'){
    const url=new URL(path,origin),result=external(url)
@@ -437,7 +449,12 @@ const server=createServer(async(req,res)=>{
   const at=Date.now(),save=sql('INSERT OR REPLACE INTO listings VALUES(?,?,?)')
   db.exec('BEGIN')
   try{
-   for(const r of rows)save.run(r.id,r.price,at)
+   const history=sql('INSERT OR REPLACE INTO listing_history VALUES(?,?,?)')
+   const prior=sql('SELECT price FROM listings WHERE id=?')
+   for(const r of rows){
+    if(prior.get(r.id)?.price!==r.price)history.run(r.id,r.price,at)
+    save.run(r.id,r.price,at)
+   }
    db.exec('COMMIT')
   }catch(error){db.exec('ROLLBACK');throw error}
   return send(200,{received:rows.length})
@@ -501,7 +518,7 @@ const server=createServer(async(req,res)=>{
  }
  if(path==='/prices'){
   const result=exchange(owner,body.changes)
-  if(result&&body.fishMarket===true)withFishMarket(result.prices)
+  if(result&&body.fishMarket===true)withFishMarket(result.prices,body.includeMissing===true)
   return result?send(200,result):send(400)
  }
  if(path==='/login'){

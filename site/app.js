@@ -9,12 +9,12 @@ function display(id){
  const o=data.owners.find(x=>x.id===id)
  return (o?.nick||"Игрок №"+id)+(o?.staticId?" · #"+o.staticId:"")
 }
-let chartMinute
+let resourceChart=null,chartMinute
 let movement='all', activeFish='', marketKey='', selectedTime
 const dayMs=86400000
 const fishDialog=el('fishDialog')
 const priceStamp=t=>new Date(t).toLocaleString('ru-RU',{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit',second:'2-digit'})
-const fishEstimate=p=>p.marketKg>0?'Маркет ≈ '+money(p.marketKg/10)+' / г':'Маркет · нет продаж'
+const fishEstimate=p=>p.askKg>0&&p.askAt>=data.now-dayMs?'Скан от '+money(p.askKg/10)+' / г':p.marketKg>0?'Маркет ≈ '+money(p.marketKg/10)+' / г':'Маркет · нет продаж'
 function marketRows(){
  const history=new Map()
  for(const p of data.changes){
@@ -65,7 +65,8 @@ function renderMarket(){
   add(rate,'b',money(p.cents))
   add(rate,'small','/ г · лавка')
   const estimate=add(card,'span',fishEstimate(p),'marketEstimate')
-  if(p.marketAt)estimate.title='Средняя за 1 кг · '+money(p.marketKg*100)+' · '+priceStamp(p.marketAt)
+  if(p.askKg>0&&p.askAt>=data.now-dayMs)estimate.title='Цена от · '+priceStamp(p.askAt)
+  else if(p.marketAt)estimate.title='Средняя за 1 кг · '+money(p.marketKg*100)+' · '+priceStamp(p.marketAt)
   add(card,'span',p.diff?p.delta+' за 24 ч':p.delta,'delta')
   const signal=saleSignal(p)
   add(card,'small',signal,'signal '+(signal.startsWith('Выше')?'up':signal.startsWith('Ниже')?'down':''))
@@ -83,6 +84,7 @@ function renderMarket(){
  if(fishDialog.open)refreshChart()
 }
 function refreshChart(){
+ if(resourceChart)return drawPriceChart(resourceChart)
  const p=data&&marketRows().find(p=>p.name===activeFish)
  if(p)drawPriceChart(p)
  else fishDialog.close()
@@ -95,14 +97,15 @@ function drawPriceChart(p){
  const average=marketAverage(p)
  el('averagePrice').textContent=average?'Средняя за доступное время · '+money(Math.round(average))+' / г · '+saleSignal(p):'Недостаточно данных для сравнения'
  const low=Math.min(...points.map(t=>t.cents)),high=Math.max(...points.map(t=>t.cents))
- add(el('averagePrice'),'span',fishEstimate(p)+(p.marketKg?' · '+money(p.marketKg*100)+' / кг · '+priceStamp(p.marketAt):''),'marketEstimate')
+ if(p.unit)add(el('averagePrice'),'span',p.source,'marketEstimate')
+ else add(el('averagePrice'),'span',fishEstimate(p)+(p.askKg>0&&p.askAt>=now-dayMs?' · '+priceStamp(p.askAt):'')+(p.marketKg?' · API '+money(p.marketKg*100)+' / кг · '+priceStamp(p.marketAt):''),'marketEstimate')
  const stats=el('priceFacts'),plot=el('pricePlot'),log=el('priceLog')
  for(const n of [stats,plot,log])n.replaceChildren()
- for(const [label,value] of [['Лавка / г',money(p.cents)],['За 24 ч',p.delta],['Минимум',money(low)],['Максимум',money(high)]]){
+ for(const [label,value] of [[p.unit?'Цена / шт.':'Лавка / г',money(p.cents)],['За 24 ч',p.delta],['Минимум',money(low)],['Максимум',money(high)]]){
   const cell=add(stats,'div')
   add(cell,'small',label);add(cell,'strong',value,label==='За 24 ч'?p.kind+' delta':'')
  }
- const width=Math.max(230,plot.clientWidth),left=54,right=width-24
+ const width=Math.max(230,plot.clientWidth),left=p.unit?90:54,right=width-24
  const svg=document.createElementNS('http://www.w3.org/2000/svg','svg')
  svg.setAttribute('viewBox','0 0 '+width+' 224')
  svg.setAttribute('aria-hidden','true')
@@ -140,7 +143,7 @@ function drawPriceChart(p){
  function select(t){
   selectedTime=t.changed
   marker.setAttribute('cx',x(t.changed));marker.setAttribute('cy',y(t.cents))
-  el('pointValue').textContent=(t.base?'Начало периода · ':'')+priceStamp(t.changed)+' · '+money(t.cents)+' / г'
+  el('pointValue').textContent=(t.base?'Начало периода · ':'')+priceStamp(t.changed)+' · '+money(t.cents)+(p.unit?' / шт.':' / г')
   for(const [point,button] of buttons)button.setAttribute('aria-pressed',String(point===t))
  }
  function nearest(e){
@@ -166,6 +169,7 @@ function drawPriceChart(p){
 }
 fishDialog.onclose=()=>{
  if(fishDialog.open)return
+ resourceChart=null
  const last=activeFish;activeFish=''
  for(const id of ['fishTitle','averagePrice','pricePlot','priceLog','priceFacts','pointValue'])el(id).replaceChildren()
  const card=[...el('market').children].find(c=>c.dataset.fish===last)
@@ -735,6 +739,18 @@ poll()
 function serverExplorer(){
  const gender=el('clothesGender'),gov=el('clothesGov')
  const permission=r=>r.wiki?.state===true?'yes':r.wiki?.state===false?'no':'unknown'
+ let scanSource=false
+ const source=el('itemSource')
+ function sourceSort(){
+  sort.replaceChildren()
+  const options=scanSource?{askAt:'Сначала свежие',ask:'Сначала дорогие'}:{soldCount:'По продажам',averagePrice:'Сначала дорогие'}
+  for(const [key,label] of Object.entries({...options,name:'По названию'}))sort.add(new Option(label,key))
+ }
+ Array.from(source.children).forEach((btn,i)=>btn.onclick=()=>{
+  scanSource=i===1
+  for(const other of source.children)other.setAttribute('aria-pressed',String(other===btn))
+  limit=30;sourceSort();paint()
+ })
  const activeKind=()=>kind
  function preview(parent,r,large=false,kind=activeKind()){
   let path
@@ -789,26 +805,45 @@ function serverExplorer(){
  function paint(){
   list.replaceChildren()
   const term=query.value.trim().toLowerCase()
-  const filtered=rows.filter(r=>(kind!=='clothes'||!gender.value||String(r.gender)===gender.value)&&(kind!=='clothes'||!gov.value||permission(r)===gov.value)&&[r.name,r.id,r.familyName,r.tag,r.familyTag,r.model,r.real].join(' ').toLowerCase().includes(term))
+  const scans=kind==='items'&&scanSource
+  const filtered=(scans?rows.filter(r=>r.ask>0):rows).filter(r=>(kind!=='clothes'||!gender.value||String(r.gender)===gender.value)&&(kind!=='clothes'||!gov.value||permission(r)===gov.value)&&[r.name,r.id,r.familyName,r.tag,r.familyTag,r.model,r.real].join(' ').toLowerCase().includes(term))
   filtered.sort((a,b)=>sort.value==='name'?a.name.localeCompare(b.name,'ru',{numeric:true}):sort.value==='rank'?a.rank-b.rank:(b[sort.value]||0)-(a[sort.value]||0))
-  status.textContent=stamp+'  ·  Найдено '+fmt(filtered.length)
+  status.textContent=(scans?'Минимальные цены со сканов':stamp)+'  ·  Найдено '+fmt(filtered.length)
   for(const r of filtered.slice(0,limit)){
    const btn=add(list,'button')
    const wrap=add(btn,'b','','product')
    preview(wrap,r)
    const title=add(wrap,'span',r.name,'productName')
-   if(kind==='items'&&r.ask)add(title,'span','Цена от '+price(r.ask)+' · скан '+time(r.askAt),'marketEstimate')
-   if(kind==='items'&&r.lotSize>1)add(title,'span',lotLabel(r),'realName')
+
+   if(kind==='items'&&r.lotSize>1)add(title,'span',lotLabel(scans?{...r,soldCount:1,averagePrice:r.ask}:r),'realName')
    if(kind==='clothes')clothing(title,r)
    if(r.real&&r.real!==r.name)add(title,'span',r.real,'realName')
-   add(btn,'span',market?'Продано '+fmt(r.soldCount):ranking?'Влияние '+fmt(r.influence):'Зона №'+r.zoneId)
-   add(btn,'em',market?r.soldCount?price(r.averagePrice):'Нет продаж':ranking?'№ '+r.rank:family(r))
+   add(btn,'span',scans?time(r.askAt):market?'Продано '+fmt(r.soldCount):ranking?'Влияние '+fmt(r.influence):'Зона №'+r.zoneId)
+   add(btn,'em',scans?'от '+price(r.ask):market?r.soldCount?price(r.averagePrice):'Нет продаж':ranking?'№ '+r.rank:family(r))
    add(btn,'span','›')
-   btn.onclick=()=>details(r)
+   btn.onclick=()=>scans?scanDetails(r):details(r)
   }
   more.hidden=limit>=filtered.length
  }
+ async function scanDetails(r){
+  body.replaceChildren()
+  add(body,'small','Предметы · Сканирование · ID '+r.id)
+  add(body,'h2',r.name)
+  preview(body,r,true,'items')
+  add(body,'h3','Цена от '+price(r.ask))
+  add(body,'p',time(r.askAt))
+  if(r.lotSize>1)add(body,'p',lotLabel({...r,soldCount:1,averagePrice:r.ask}))
+  const content=add(body,'div')
+  view.showModal();view.scrollTop=0
+  try{
+   const {rows:h}=await read('scans?id='+encodeURIComponent(r.id))
+   add(content,'h3','Изменения минимальной цены')
+   if(h.length>1)chart(content,h.map(x=>({...x,averagePrice:x.price})).reverse())
+   for(const p of h)add(content,'p',time(p.at)+' · '+price(p.price))
+  }catch{add(content,'p','История недоступна')}
+ }
  async function load(type){
+  source.hidden=type!=='items'
   const seq=++version
   if(type!==kind||!sort.length){
    gov.value='';gov.hidden=gender.hidden=type!=='clothes';gender.value=''
@@ -817,6 +852,7 @@ function serverExplorer(){
    market=!ranking&&!['mansions','captures','multipurpose'].includes(kind)
    const opts=market?{soldCount:'По продажам',averagePrice:'Сначала дорогие'}:ranking?{rank:'По месту'}:{controlStartTime:'Смена владельца'}
    for(const [key,label] of Object.entries({...opts,name:'По названию'}))sort.add(new Option(label,key))
+   if(kind==='items')sourceSort()
    for(const btn of el('feedNav').querySelectorAll('button'))btn.classList.toggle('selected',btn.dataset.type===kind)
    status.textContent='Загрузка…'
   }
@@ -868,9 +904,38 @@ function serverExplorer(){
     const offer=add(btn,'small',r.ask?'Скан от '+price(r.ask):'Продано '+fmt(r.soldCount||0))
     if(r.ask)offer.title=time(r.askAt)
     add(btn,'small','История цен  →')
-    btn.onclick=()=>details(r,'items')
+    btn.onclick=()=>openResource(r)
    }
   }catch{if(resourceSeq===seq)info.textContent='Не удалось получить цены RU9'}
+ }
+ async function openResource(r){
+  const q=r.quote
+  const seq=++resourceSeq
+  let history=q?.history||[]
+  if(!q){
+   try{
+    const result=await read('items?id='+encodeURIComponent(r.id))
+    history=result.rows.filter(x=>x.averagePrice>0&&x.soldCount>0).map(x=>({at:x.at,cents:Math.round(x.averagePrice*100)}))
+   }catch{el('materialInfo').textContent='Не удалось загрузить историю цен';return}
+   if(seq!==resourceSeq||fishDialog.open||el('materials').hidden)return
+  }
+  const cents=q?.cents||history[0]?.cents
+  if(!cents)return details(r,'items')
+  const rows=[]
+  let prev=null
+  for(const t of [...history].reverse()){
+   if(t.cents===prev)continue
+   if(t.at>=data.now-dayMs)rows.push({changed:t.at,previous:prev,cents:t.cents})
+   prev=t.cents
+  }
+  const start=rows[0]?.previous??rows[0]?.cents??cents,diff=cents-start
+  const source=q?'Скупщик'+(q.screenshot?' · снимок +31%':'')+' · '+time(q.at)+(r.averagePrice>0?' · Маркет ≈ '+buyerPrice(r.averagePrice):''):'Маркетплейс · средняя API · '+time(history[0].at)
+  selectedTime=undefined;activeFish=''
+  resourceChart={unit:true,source,rows,start,cents,kind:diff>0?'up':diff<0?'down':'flat',delta:diff?(diff>0?'+':'−')+money(Math.abs(diff)):'Без изменений'}
+  el('fishTitle').textContent=r.name
+  fishDialog.showModal()
+  drawPriceChart(resourceChart)
+  fishDialog.scrollTop=0
  }
  for(const btn of el('priceTabs').children)btn.onclick=()=>resources(btn.dataset.market)
  setInterval(()=>{if(data&&!el('prices').hidden&&selectedMarket!=='fish'&&!view.open&&!document.hidden)resources()},180000)
@@ -894,7 +959,7 @@ function serverExplorer(){
   if(kind==='clothes')clothing(body,r)
   if(r.real&&r.real!==r.name)add(body,'p',r.real)
   const grid=add(body,'div','','metrics')
-  if(kind==='items'&&r.ask)add(body,'p','Цена от '+price(r.ask)+' · скан '+time(r.askAt)+' · ниже статистика API','marketEstimate')
+
   if(kind==='items'&&r.lotSize>1)add(body,'p',lotLabel(r)+' · цены и график за '+(r.lotSize===1000?'килограмм':'пачку'),'marketEstimate')
   const metrics=market?{'Средняя цена':price(r.averagePrice),'Минимум':price(r.minPrice),'Максимум':price(r.maxPrice),'Продано':fmt(r.soldCount)}:ranking?{'Место':'№ '+r.rank,'Ранее':String(r.prevRank??'—'),'Влияние':fmt(r.influence)}:{'Семья':family(r),'Контроль с':r.controlStartTime?time(r.controlStartTime):'—'}
   for(const [label,value] of Object.entries(metrics)){

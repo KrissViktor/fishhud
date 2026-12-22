@@ -281,6 +281,9 @@ footer .majesticLink{color:#eee;text-decoration:underline;text-underline-offset:
 #feedList .gov.no,#feedBody .gov.no{color:#ff96a8}
 @media(min-width:601px){#feedList button:has(.asset){grid-template-columns:minmax(0,2.4fr) 1fr 1fr 12px}}
 @media(max-width:680px){#external .filters:has(#clothesGov:not([hidden])) #feedSort{flex-basis:100%}.asset{width:62px;height:62px}}
+#itemSource:not([hidden]){display:inline-flex;gap:4px;padding:4px;background:#171717;border:1px solid #383838;border-radius:12px;margin:12px 0}
+#itemSource button{background:transparent;color:#ccc;padding:8px 18px;border:0;border-radius:8px}
+#itemSource button[aria-pressed=true]{background:#d41450;color:white}
 #priceTabs{display:flex;gap:8px;margin:12px 0 20px}
 #priceTabs button{flex:1;max-width:160px;background:#222;color:white;border:1px solid #444}
 #priceTabs button[aria-pressed=true]{background:#d41450;border-color:#ff3677}
@@ -317,6 +320,7 @@ footer .majesticLink{color:#eee;text-decoration:underline;text-underline-offset:
 <section id="external" hidden>
 <article><small>LAS VEGAS &nbsp; / &nbsp; RU9</small><h2>Экономика и территории</h2>
 <nav id="feedNav" aria-label="Данные сервера"><div><small>Маркетплейс</small></div><div><small>Недвижимость</small></div><div><small>Влияние</small></div></nav>
+<div id="itemSource" role="group" aria-label="Источник цен" hidden><button type="button" aria-pressed="true">API</button><button type="button" aria-pressed="false">Сканирование</button></div>
 <div class="filters"><input type="search" id="feedQuery" placeholder="Поиск по названию или ID" aria-label="Поиск"><select id="clothesGender" hidden aria-label="Пол персонажа"><option value="">Вся одежда</option><option value="0">Мужская</option><option value="1">Женская</option></select><select id="clothesGov" hidden aria-label="Допуск в госструктуры"><option value="">Госструктуры · все</option><option value="yes">Разрешено</option><option value="no">Не разрешено</option><option value="unknown">Нет данных</option></select><select id="feedSort" aria-label="Сортировка"></select></div>
 <p id="feedStatus" role="status"></p><div id="feedList"></div><button id="feedMore" hidden>Показать ещё</button></article>
 </section>

@@ -259,6 +259,7 @@ partial class Fish {
   if(matches.Length==0)return new ItemQuote[0];
   var best=matches.TakeWhile(x=>x.n.Length==matches[0].n.Length).Select(x=>x.q).ToArray();
   var market=best.Where(q=>q.kind!="wiki").ToArray();
+  if(market.Any(x=>x.kind=="items"&&x.ask>0&&x.askAt>=(long)(DateTime.UtcNow.AddDays(-1)-new DateTime(1970,1,1)).TotalMilliseconds)&&market.All(x=>x.kind=="items"&&Norm(x.name)==Norm(market[0].name)))return market;
   var buyer=market.Where(q=>q.buyerItem).ToArray();
   if(buyer.Length==1&&market.All(q=>q.kind=="items"&&Norm(q.name)==Norm(buyer[0].name)))return buyer;
   var sold=market.Where(q=>q.sold>0&&q.avg>0).ToArray();
@@ -496,6 +497,10 @@ partial class Fish {
   return line+"\n"+(delta==0?"Цены равны":(delta>0?"Маркет":"Скупщик")+" выгоднее на "+Catch.Money(Math.Abs(delta)));
  }
  static void DisplayQuote(ItemQuote[] matches,string raw=""){
+  if(matches!=null&&matches.Length>1&&matches.All(x=>x.kind=="items"&&Norm(x.name)==Norm(matches[0].name))){
+   var fresh=matches.Where(x=>x.ask>0&&x.askAt>=(long)(DateTime.UtcNow.AddDays(-1)-new DateTime(1970,1,1)).TotalMilliseconds).ToArray();
+   if(fresh.Length==1)matches=fresh;
+  }
   bool grouped=matches!=null&&matches.Length>1&&matches.All(x=>x.kind=="clothes"&&x.avg>0&&x.sold>0&&Norm(x.name)==Norm(matches[0].name)&&x.id.Split('-')[3]==matches[0].id.Split('-')[3]);
   var q=matches!=null&&(matches.Length==1||grouped)?matches[0]:null;
   FieldOf(dealer,"product").Text=q!=null?q.name:matches==null?quoteStatus:matches.Length>1?"Несколько вариантов · уточните предмет":"Предмет не найден";
@@ -541,8 +546,10 @@ partial class Fish {
      variants.Text=BuyerComparison(offer).Replace("выгоднее на","выше на");
      FieldOf(dealer,"spread").Text+="\nСравнение до комиссии · цена предложения";
     }
-   }else variants.Text=scan+(variants.Text==""?"":"\n"+variants.Text);
+   }else variants.Text="Архив · "+scan+(variants.Text==""?"":"\n"+variants.Text);
   }
+  if(ok&&q.kind=="items"&&(q.ask<=0||q.askAt<(long)(DateTime.UtcNow.AddDays(-1)-new DateTime(1970,1,1)).TotalMilliseconds))
+   FieldOf(dealer,"average").Text="API · "+FieldOf(dealer,"average").Text;
   variants.Visibility=variants.Text==""?Visibility.Collapsed:Visibility.Visible;
   FieldOf(dealer,"average").FontSize=variants.Text==""?22:16;
   FieldOf(dealer,"stock").Text=driver.Footer;
@@ -637,6 +644,11 @@ partial class Fish {
    ShowDealer(true);
    DisplayQuote(new[]{new ItemQuote{kind="items",name="9x19mm",avg=340,sold=1,lotSize=50}});
    if(!FieldOf(dealer,"variants").Text.Contains(6.8.ToString("N3")))throw new Exception("Ammo price");
+   var scanned=new ItemQuote{kind="items",name="Лещ",ask=1000,askAt=(long)(DateTime.UtcNow-new DateTime(1970,1,1)).TotalMilliseconds,avg=340,sold=1,lotSize=1000};
+   DisplayQuote(new[]{scanned});
+   if(!FieldOf(dealer,"average").Text.StartsWith("От"))throw new Exception("Scan priority");
+   scanned.askAt=0;DisplayQuote(new[]{scanned});
+   if(!FieldOf(dealer,"average").Text.StartsWith("API"))throw new Exception("API fallback");
    var ore=new ItemQuote{kind="items",name="Железная руда",buyerItem=true,buyerCents=5176,avg=60,sold=1};
    DisplayQuote(new[]{ore});
    if(!FieldOf(dealer,"variants").Text.Contains("Маркет выгоднее на "+Catch.Money(8.24m)))throw new Exception("Buyer market");

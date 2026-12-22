@@ -105,6 +105,9 @@ try{
  assert.equal((await (await post('/listing-items',{})).json()).fish,'42')
  assert.equal((await (await post('/listings',listingBatch)).json()).received,1)
  assert.equal((await (await get('/external/items')).json()).rows.find(x=>x.id==='42').ask,7000)
+ assert.equal((await (await get('/external/scans?id=42')).json()).rows[0].price,7000)
+ await post('/listings',listingBatch)
+ assert.equal((await (await get('/external/scans?id=42')).json()).rows.length,1)
  const buyerBatch={rows:[{id:'574',cents:5176},{id:'805',cents:69459}]}
  assert.equal((await post('/buyer',buyerBatch,'bad')).status,401)
  assert.equal((await post('/buyer',{rows:[...buyerBatch.rows,{id:'?',cents:100}]})).status,400)
@@ -116,8 +119,10 @@ try{
  const webRates=(await (await get('/data')).json()).prices
  assert.equal(webRates.find(p=>p.name==='Краснопёрка').marketKg,340)
  assert.equal(webRates.find(p=>p.name==='Плотва').marketKg,undefined)
+ assert.equal((await post('/listings',{rows:[{id:'863',price:999}]})).status,200)
  const fishRates=(await (await post('/prices',{changes:[],fishMarket:true})).json()).prices
  assert.equal(fishRates.find(x=>x.name==='Краснопёрка').marketKg,340)
+ assert.equal(fishRates.find(x=>x.name==='Краснопёрка').askKg,999)
  assert.equal(fishRates.find(x=>x.name==='Плотва').marketKg,undefined)
  assert.equal((await post('/trade-quotes',{},'wrong')).status,401)
  const quotes=await (await post('/trade-quotes',{})).json()

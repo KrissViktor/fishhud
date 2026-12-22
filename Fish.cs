@@ -327,35 +327,46 @@ partial class Fish {
  static string SalePlan(Trip trip,int limit,bool journal=false){
   var unsold=trip.Kept.Where(c=>!c.Paid.HasValue&&c.Grams>0).ToArray();
   if(unsold.Length==0)return "";
-  long cutoff=(long)(DateTime.UtcNow.AddMinutes(-30)-new DateTime(1970,1,1)).TotalMilliseconds;
+  long now=(long)(DateTime.UtcNow-new DateTime(1970,1,1)).TotalMilliseconds;
   var gains=new Dictionary<string,decimal>();
-  decimal market=0,shop=0;
-  int matched=0;
+  decimal scan=0,api=0,shop=0,compared=0;
+  int scanWeight=0,apiWeight=0,comparedWeight=0,total=unsold.Sum(c=>c.Grams);
   foreach(var c in unsold){
    Quote quote;
-   if(!fishMarket.TryGetValue(Norm(c.Name),out quote)||quote.marketAt<cutoff)continue;
+   if(!fishMarket.TryGetValue(Norm(c.Name),out quote))continue;
+   if(quote.askKg<=0||quote.askAt<now-86400000L){
+    if(quote.marketKg>0&&quote.marketAt>=now-1800000L){
+     api+=quote.marketKg*c.Grams/1000m;apiWeight+=c.Grams;
+    }
+    continue;
+   }
+   decimal offer=quote.askKg*c.Grams/1000m;
+   scan+=offer;scanWeight+=c.Grams;
    decimal? rate=c.Rate;
-   if(journal&&c.Name!=null&&prices.ContainsKey(c.Name))rate=prices[c.Name];
+   if(journal&&prices.ContainsKey(c.Name))rate=prices[c.Name];
    if(!(rate>0))continue;
-   decimal offer=quote.marketKg*c.Grams/1000m,baseValue=rate.Value*c.Grams;
-   matched++;market+=offer;shop+=baseValue;
+   decimal baseValue=rate.Value*c.Grams;
+   compared+=offer;shop+=baseValue;comparedWeight+=c.Grams;
    if(offer>baseValue){
     if(!gains.ContainsKey(c.Name))gains[c.Name]=0;
     gains[c.Name]+=offer-baseValue;
    }
   }
-  if(matched==0)return "Маркет · нет свежих цен для сравнения";
+  Func<int,string> kg=g=>(g/1000m).ToString("0.###")+" кг";
   var lines=new List<string>();
-  string scope=matched==unsold.Length?"":string.Format(" · {0} из {1}",matched,unsold.Length);
-  lines.Add("Маркет ≈ "+Catch.Money(market)+scope);
-  if(gains.Count==0)lines.Add(shop==market?"Цены совпадают":"Лавка выгоднее на "+Catch.Money(shop-market));
-  else{
-   lines.Add("На маркет   +"+Catch.Money(gains.Values.Sum()));
+  if(scanWeight>0)lines.Add("Скан · "+kg(scanWeight)+" ≈ "+Catch.Money(scan));
+  if(apiWeight>0)lines.Add("API · "+kg(apiWeight)+" ≈ "+Catch.Money(api));
+  if(total>scanWeight+apiWeight)lines.Add("Нет цены · "+kg(total-scanWeight-apiWeight));
+  if(scanWeight==0)lines.Add("Нет свежих сканов для сравнения");
+  if(comparedWeight>0&&gains.Count==0)lines.Add(shop==compared?"Цены совпадают":"Лавка выше на "+Catch.Money(shop-compared));
+  if(gains.Count>0){
+   lines.Add("По сканам выше на "+Catch.Money(gains.Values.Sum()));
    foreach(var pair in gains.OrderByDescending(g=>g.Value).Take(limit))
     lines.Add(pair.Key+"   +"+Catch.Money(pair.Value));
    if(gains.Count>limit)lines.Add("Ещё видов · "+(gains.Count-limit)+"   /   Журнал");
   }
-  if(journal||layout.density==2)lines.Add("Непроданные · средние цены RU9 до комиссии");
+  if(comparedWeight>0&&comparedWeight<total)lines.Add("Сравнено · "+kg(comparedWeight));
+  if(journal||layout.density==2)lines.Add("Скан · цена от, API · средняя, до комиссии");
   return string.Join("\n",lines);
  }
  static void CheckSalePlan(){
@@ -364,8 +375,14 @@ partial class Fish {
     new Catch{Name="Плотва",Grams=2000,Rate=1m,Released=true},new Catch{Name="Плотва",Grams=2000,Rate=1m,Paid=200m}};
   fishMarket["лещ"]=new Quote{marketKg=340,marketAt=now};
   fishMarket["плотва"]=new Quote{marketKg=1200,marketAt=now};
+  var fallback=SalePlan(trip,3);
+  if(!fallback.Contains("API")||!fallback.Contains(Catch.Money(940m)))throw new Exception("Fish fallback");
+  fishMarket["лещ"].askKg=340;fishMarket["лещ"].askAt=now;
+  fishMarket["плотва"].askKg=1200;fishMarket["плотва"].askAt=now;
+  fishMarket["плотва"].marketKg=100;
   var plan=SalePlan(trip,3);
   if(!plan.Contains(Catch.Money(940m))||!plan.Contains("Плотва   +"+Catch.Money(100m))||plan.Contains("Лещ"))throw new Exception("Fish market comparison");
+  fishMarket["плотва"].askAt=0;
   fishMarket["плотва"].marketAt=0;
   if(!SalePlan(trip,3).Contains(Catch.Money(580m)))throw new Exception("Stale market");
   fishMarket.Clear();

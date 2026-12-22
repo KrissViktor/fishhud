@@ -244,12 +244,12 @@ partial class Fish {
   seenCount=id==seenId?seenCount+1:1;seenId=id;
   if(seenCount>=3)StoreProfile(manual,id);
  }
- class Quote {public decimal marketKg{get;set;} public long marketAt{get;set;} public string name{get;set;}public int cents{get;set;} public long changed{get;set;}}
+ class Quote {public decimal askKg{get;set;}public long askAt{get;set;}public decimal marketKg{get;set;} public long marketAt{get;set;} public string name{get;set;}public int cents{get;set;} public long changed{get;set;}}
  class Snapshot {public Quote[] prices{get;set;}public string staticId{get;set;}}
  static bool exchanging;
  static Dictionary<string,decimal> pendingPrices=new Dictionary<string,decimal>();
  static Snapshot GetPrices(object changes){
-  return new System.Web.Script.Serialization.JavaScriptSerializer().Deserialize<Snapshot>(Send("/prices",new {changes,fishMarket=true}));
+  return new System.Web.Script.Serialization.JavaScriptSerializer().Deserialize<Snapshot>(Send("/prices",new {changes,fishMarket=true,includeMissing=true}));
  }
  static async void Exchange(Dictionary<string,decimal> observed=null){
   if(string.IsNullOrEmpty(key))return;
@@ -269,7 +269,7 @@ partial class Fish {
     if(!string.IsNullOrEmpty(snap.staticId)&&staticId=="")StoreProfile(manual,snap.staticId);
     while(busy||clearing)await Task.Delay(60);
     var values=snap.prices.Where(q=>prices.ContainsKey(q.name)&&q.cents>0&&q.cents<500&&!pendingPrices.ContainsKey(q.name)).ToDictionary(q=>q.name,q=>q.cents/100m);
-    fishMarket=snap.prices.Where(q=>q.marketKg>0).ToDictionary(q=>Norm(q.name));
+    fishMarket=snap.prices.Where(q=>q.marketKg>0||q.askKg>0).ToDictionary(q=>Norm(q.name));
     ApplyPrices(values);
     priceState="Общие цены · "+DateTime.Now.ToString("HH:mm")+" · "+values.Count+" видов";
    }while(pendingPrices.Count>0);

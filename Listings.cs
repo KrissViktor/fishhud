@@ -33,7 +33,7 @@ partial class Fish {
    int probe=left+x(16);
    for(int y=px(188);y<b.Height-px(175);y++){
     if(b.GetPixel(probe,y).G>25||b.GetPixel(probe,y-1).G<=25||
-       Math.Abs(b.GetPixel(probe,y-px(4)).G-32)>2||Math.Abs(b.GetPixel(probe,y+px(5)).G-22)>2)continue;
+       Math.Abs(b.GetPixel(probe,y-px(4)).G-34)>4||Math.Abs(b.GetPixel(probe,y+px(5)).G-22)>2)continue;
     cards.Add(new Point(left,y));
     hash=unchecked(hash*31+y+left);
     foreach(int dy in new[]{40,48,53,138,146,153})
@@ -111,6 +111,10 @@ partial class Fish {
    var s=Read(b,rect,zoom).Trim();
    s=Regex.Replace(s,@"^(\d+(?:\.\d+)?)[хx]([Зз0-9]+)(?:тт|mm)$",m=>m.Groups[1].Value+"x"+m.Groups[2].Value.Replace('З','3').Replace('з','3')+"mm");
    s=Regex.Replace(s,@"^12да ","12ga ");
+   if(Regex.IsMatch(s,@"\b[мm][кk][аa]$",RegexOptions.IgnoreCase)){
+    s=Read(b,new Rectangle(x,y,w,h),zoom).Trim();
+    if(!Regex.IsMatch(s,@"[мm][кk]\d+$",RegexOptions.IgnoreCase))continue;
+   }
    if(s.Length>1&&(!Regex.IsMatch(s,@"Bucksh|Rifled")||s.StartsWith("12ga")))return s;
   }
   return "";
@@ -125,6 +129,9 @@ partial class Fish {
  static Dictionary<string,DateTime> listingTimes=new Dictionary<string,DateTime>();
  static string ListingKey(string name){
   string clean=Regex.Replace(name.ToLowerInvariant().Replace('ё','е').Trim(),@"\s+"," ");
+  clean=Regex.Replace(clean,@"[мm][кk]\s*(\d+)\b","mk$1");
+  clean=Regex.Replace(clean,@"\b[bв][il1]ue\b","blue");
+  clean=Regex.Replace(clean,@"^\.?357\s+[мm][аa][дg][пn][иu][тm]$",".357 magnum");
   clean=Regex.Replace(clean,@"(?<!\S)з(?=\s*уровня\b)","3");
   return Regex.Replace(clean,"[«»“”„‟\"]","\"");
  }
