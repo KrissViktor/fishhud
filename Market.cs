@@ -11,7 +11,7 @@ partial class Fish {
  static List<PointF> drawnMarket;
  static List<PointF> marketMarks=new List<PointF>();
  static void ShowMarketMarks(){
-  if(cacheKey==null||marketMarks.Count==0||hidden||mapOpen||phoneOpen||panel!=null||!Game()||IsIconic(target)){
+  if(cacheKey==null||(marketMarks.Count==0&&mode!=4)||hidden||mapOpen||phoneOpen||panel!=null||!Game()||IsIconic(target)){
    marketLayer.Hide();return;
   }
   var area=GameArea(target);
@@ -40,6 +40,12 @@ partial class Fish {
     };
     Canvas.SetLeft(badge,point.X*width-d/2);Canvas.SetTop(badge,point.Y*height-d/2);
     canvas.Children.Add(badge);
+   }
+   if(cacheKey=="listings"&&mode==4){
+    var label=new TextBlock{Text=listingStatus,TextWrapping=System.Windows.TextWrapping.Wrap,Width=d*8,FontSize=d*.48,
+     Foreground=System.Windows.Media.Brushes.White,Background=new System.Windows.Media.SolidColorBrush(System.Windows.Media.Color.FromArgb(230,22,22,24)),
+     Padding=new System.Windows.Thickness(d*.25)};
+    Canvas.SetLeft(label,d);Canvas.SetTop(label,height*.59);canvas.Children.Add(label);
    }
    if(cacheKey=="buyer"&&BuyerStatus!=""){
     var status=new TextBlock{Text=BuyerStatus,FontSize=d*.53,Foreground=System.Windows.Media.Brushes.White};

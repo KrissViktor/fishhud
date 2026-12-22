@@ -81,6 +81,15 @@ function emptyIcon(img){
  const h=img.readUInt16BE(i+5),w=img.readUInt16BE(i+7)
  return img.length<600+Math.ceil(w/16)*Math.ceil(h/16)*6
 }
+db.exec('CREATE TABLE IF NOT EXISTS listings(id TEXT PRIMARY KEY,price INTEGER,at INTEGER)')
+function attachListings(rows){
+ const prices=new Map(sql('SELECT * FROM listings').all().map(row=>[row.id,row]))
+ for(const row of rows){
+  const found=prices.get(row.id)
+  if(found){row.ask=found.price;row.askAt=found.at}
+ }
+ return rows
+}
 function withFishMarket(prices){
  const normalize=s=>s.toLowerCase().replaceAll('ё','е')
  const names=new Map(prices.map(p=>[normalize(p.name),p]))
@@ -347,6 +356,11 @@ const server=createServer(async(req,res)=>{
    return send(200,Object.entries(buyerItems).map(([id,name])=>({id,name,...prices.get(id),
     history:sql('SELECT cents,at FROM buyer_history WHERE id=? ORDER BY at DESC,rowid DESC LIMIT 10').all(id)})))
   }
+  if(path==='/external/items'){
+   const url=new URL(path,origin),result=external(url)
+   if(!url.searchParams.has('id'))attachListings(result.rows)
+   return send(200,result)
+  }
   if(path.startsWith('/external/'))return send(200,external(new URL(path,origin)))
   if(path==='/data')return send(200,{
    account:sql('SELECT staticId,EXISTS(SELECT 1 FROM passwords WHERE owner=owners.id) AS hasPassword FROM owners WHERE id=?').get(session.id),
@@ -400,6 +414,34 @@ const server=createServer(async(req,res)=>{
  for await(const c of req){n+=c.length;if(n>(owner?8000000:256))return send(413);chunks.push(c)}
  const body=JSON.parse(Buffer.concat(chunks).toString())
  if(owner&&!sql('SELECT 1 FROM devices WHERE hash=? AND owner=?').get(auth,owner))return send(401)
+ if(path==='/listing-items'){
+  // Resolve duplicate names only if a single ID has market activity.
+  const groups=new Map()
+  for(const {id,body} of sql("SELECT id,body FROM feed_now WHERE kind='items'").all()){
+   const item=JSON.parse(body),name=item.name.toLowerCase().replaceAll('ё','е').trim()
+   if(!groups.has(name))groups.set(name,[])
+   groups.get(name).push({id,active:item.totalCount>0||item.soldCount>0})
+  }
+  const catalog=Object.create(null)
+  for(const [name,items] of groups){
+   const choices=items.length>1?items.filter(x=>x.active):items
+   if(choices.length===1)catalog[name]=choices[0].id
+  }
+  return send(200,catalog)
+ }
+ if(path==='/listings'){
+  const rows=body?.rows
+  if(!Array.isArray(rows)||!rows.length||rows.length>24||new Set(rows.map(r=>r?.id)).size!==rows.length)return send(400)
+  const known=sql("SELECT 1 FROM feed_now WHERE kind='items' AND id=?")
+  if(rows.some(r=>typeof r?.id!=='string'||!Number.isSafeInteger(r.price)||r.price<1||r.price>999999999||!known.get(r.id)))return send(400)
+  const at=Date.now(),save=sql('INSERT OR REPLACE INTO listings VALUES(?,?,?)')
+  db.exec('BEGIN')
+  try{
+   for(const r of rows)save.run(r.id,r.price,at)
+   db.exec('COMMIT')
+  }catch(error){db.exec('ROLLBACK');throw error}
+  return send(200,{received:rows.length})
+ }
  if(path==='/trade-quotes'){
   const quotes=sql(`SELECT f.id,f.kind,f.at,json_extract(f.body,'$.name') AS name,
    json_extract(f.body,'$.averagePrice') AS avg,json_extract(f.body,'$.minPrice') AS low,
@@ -426,6 +468,7 @@ const server=createServer(async(req,res)=>{
     quotes.push({...row,kind:'wiki'})
    }
   }
+  attachListings(quotes.filter(q=>q.kind==='items'))
   for(const q of quotes)if(q.kind==='items')q.lotSize=lotSize(q.id)
   return send(200,quotes)
  }

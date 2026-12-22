@@ -328,6 +328,10 @@ partial class Fish {
 
    var previous=current;
 
+   int generation=scanGeneration;
+   bool scanning=mode==4;
+   System.Collections.Generic.List<Listing> listings=null;
+   if(scanning)LoadListingCatalog();
    bool? detectedPhone=null;
    System.Collections.Generic.Dictionary<string,int> buyer=null;
    System.Collections.Generic.Dictionary<string,decimal> found=null;
@@ -337,6 +341,10 @@ partial class Fish {
     using(var b=Capture(window)){
      if(b==null){RoadTrace("Нет нового кадра");return previous;}
      received=true;frameAt=DateTime.UtcNow;resolution=b.Width+" × "+b.Height;
+     if(scanning){
+      if(!hidden&&listingCatalog!=null)listings=ReadListings(b,false,generation);
+      return previous;
+     }
      buyer=BuyerScan(b);
      if(buyer.Count>0){detectedPhone=false;return previous;}
      if(cacheKey=="buyer")cacheKey=null;
@@ -363,6 +371,13 @@ partial class Fish {
      return item;
     }
    });
+   if(generation!=scanGeneration)return;
+   if(scanning){
+    Phone(false);
+    if(!received||hidden||panel!=null){marketLayer.Hide();return;}
+    PresentListings(listings);
+    return;
+   }
    if(!received){marketLayer.Hide();Get<System.Windows.Controls.TextBlock>(hud,"auto").Text="Ожидание кадра игры";return;}
    if(Get<System.Windows.Controls.TextBlock>(hud,"auto").Text=="Ожидание кадра игры")Get<System.Windows.Controls.TextBlock>(hud,"auto").Text="●  Автозапись включена";
    if(detectedPhone.HasValue)Phone(detectedPhone.Value);

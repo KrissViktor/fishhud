@@ -584,6 +584,7 @@ partial class Fish {
  [STAThread] static int Main(string[] args){
   if(args.Length==2&&args[0]=="--tip-test")return TipTest(args[1]);
   if(args.Length==3&&args[0]=="--assist-test")return AssistTest(args);
+  if(args.Length==2&&args[0]=="--listings-test")return ListingsTest(args[1]);
   if(args.Length>1&&args[0]=="--buyer-test")return BuyerTest(args);
   bool test=args.Contains("--test");
   try{
@@ -848,7 +849,7 @@ partial class Fish {
     LoadProfile();RebuildProfile();
     LoadLayout();theme=ReadTheme();Init();hud.Show();Refresh();driver=new Overlay();driver.LoadData();
     int initial=0;if(File.Exists(ModePath))int.TryParse(File.ReadAllText(ModePath),out initial);
-    Switch(initial>=0&&initial<=3?initial:0);
+    Switch(initial>=0&&initial<=4?initial:0);
     app.Exit+=delegate{if(!busy)EndCapture();driver.Dispose();};
     var h=new WindowInteropHelper(hud).Handle;
     HwndSource.FromHwnd(h).AddHook(Key);

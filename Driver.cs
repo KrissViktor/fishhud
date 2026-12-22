@@ -193,7 +193,7 @@ partial class Overlay : IDisposable {
 }
 partial class Fish {
  static Overlay driver;
- static int mode;
+ static volatile int mode;
 
  static bool hidden,phoneOpen,waiting;
  static System.Windows.Window idle;
@@ -226,7 +226,7 @@ partial class Fish {
   else if(mode==0&&(now-firstMeter).TotalSeconds>=60)Switch(2);
  }
  static void IdleTick(){
-  if(phoneOpen||panel!=null||driver==null||mode==3)return;
+  if(phoneOpen||panel!=null||driver==null||mode>=3)return;
   var now=DateTime.UtcNow;
   if(Last.Live(now)||Last.Count==0)closedAt=DateTime.MinValue;
   else if(closedAt==DateTime.MinValue)closedAt=now;
@@ -241,7 +241,7 @@ partial class Fish {
    info.Foreground=driver.LowStock?System.Windows.Media.Brushes.Salmon:System.Windows.Media.Brushes.White;
   }
  }
- internal static readonly string[] Modes={"Рыбалка","Дальнобойщик","За рулем","Перекуп"};
+ internal static readonly string[] Modes={"Рыбалка","Дальнобойщик","За рулем","Перекуп","Сканирование маркетплейса"};
  static string ModePath {get{return System.IO.Path.Combine(folder,"mode.txt");}}
  internal static void Switch(int target){
   if(driver==null)return;
@@ -249,7 +249,12 @@ partial class Fish {
    var c=Last.Last();c.EndsSession=true;
    try{Save(c);}catch{c.EndsSession=false;throw;}
   }
-  if(target!=3&&target!=1&&driver.session!=0)driver.ResetTrips();
+  if(mode!=target&&(mode==4||target==4)){
+   scanGeneration++;scanFrame=scanPending=null;cacheKey=null;
+   if(marketLayer!=null)marketLayer.Hide();
+   if(rankingCard!=null)rankingCard.Hide();
+  }
+  if(target<3&&target!=1&&driver.session!=0)driver.ResetTrips();
   if(mode!=target)System.IO.File.WriteAllText(ModePath,target.ToString());
   mode=target;mapOpen=false;firstMeter=DateTime.MinValue;lastAction=DateTime.UtcNow;waiting=false;
   driver.solo=target==2;

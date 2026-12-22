@@ -797,6 +797,7 @@ function serverExplorer(){
    const wrap=add(btn,'b','','product')
    preview(wrap,r)
    const title=add(wrap,'span',r.name,'productName')
+   if(kind==='items'&&r.ask)add(title,'span','Цена от '+price(r.ask)+' · скан '+time(r.askAt),'marketEstimate')
    if(kind==='items'&&r.lotSize>1)add(title,'span',lotLabel(r),'realName')
    if(kind==='clothes')clothing(title,r)
    if(r.real&&r.real!==r.name)add(title,'span',r.real,'realName')
@@ -864,7 +865,8 @@ function serverExplorer(){
      add(btn,'small','Средняя за штуку')
     }
     add(btn,'span',r.quote?(r.soldCount&&r.averagePrice>0?'Маркет ≈ '+buyerPrice(r.averagePrice):'Маркет · нет продаж'):'Скупщик не принимает',r.quote?'marketEstimate':'notAccepted')
-    add(btn,'small','Продано '+fmt(r.soldCount||0))
+    const offer=add(btn,'small',r.ask?'Скан от '+price(r.ask):'Продано '+fmt(r.soldCount||0))
+    if(r.ask)offer.title=time(r.askAt)
     add(btn,'small','История цен  →')
     btn.onclick=()=>details(r,'items')
    }
@@ -892,6 +894,7 @@ function serverExplorer(){
   if(kind==='clothes')clothing(body,r)
   if(r.real&&r.real!==r.name)add(body,'p',r.real)
   const grid=add(body,'div','','metrics')
+  if(kind==='items'&&r.ask)add(body,'p','Цена от '+price(r.ask)+' · скан '+time(r.askAt)+' · ниже статистика API','marketEstimate')
   if(kind==='items'&&r.lotSize>1)add(body,'p',lotLabel(r)+' · цены и график за '+(r.lotSize===1000?'килограмм':'пачку'),'marketEstimate')
   const metrics=market?{'Средняя цена':price(r.averagePrice),'Минимум':price(r.minPrice),'Максимум':price(r.maxPrice),'Продано':fmt(r.soldCount)}:ranking?{'Место':'№ '+r.rank,'Ранее':String(r.prevRank??'—'),'Влияние':fmt(r.influence)}:{'Семья':family(r),'Контроль с':r.controlStartTime?time(r.controlStartTime):'—'}
   for(const [label,value] of Object.entries(metrics)){

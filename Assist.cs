@@ -215,7 +215,8 @@ partial class Fish {
  public class ItemQuote {
   public string id,name,kind,normalized;
   public double? avg,low,high,prior;
-  public long sold,at,buyerAt;
+  public long sold,at,buyerAt,askAt;
+  public int ask;
   public bool buyerItem;
   public int buyerCents,lotSize;
  }
@@ -526,6 +527,21 @@ partial class Fish {
    variants.Text=BuyerComparison(q);
    var stamp=q.buyerAt>0?new DateTime(1970,1,1,0,0,0,DateTimeKind.Utc).AddMilliseconds(q.buyerAt).ToLocalTime().ToString("dd.MM HH:mm"):"";
    FieldOf(dealer,"spread").Text="За 1 шт. · средняя RU9 до комиссии"+(stamp==""?"":"\nСкупщик · "+stamp+" · бонус может отличаться");
+  }
+  if(q!=null&&q.kind=="items"&&q.ask>0){
+   var when=new DateTime(1970,1,1,0,0,0,DateTimeKind.Utc).AddMilliseconds(q.askAt).ToLocalTime();
+   var scan="Скан · от $"+q.ask.ToString("N0")+" · "+when.ToString("dd.MM HH:mm");
+   if(q.lotSize>1)scan+="\n≈ $"+((decimal)q.ask/q.lotSize).ToString("N3")+(q.lotSize==1000?" / г":" / патрон");
+   if(when>=DateTime.Now.AddHours(-24)){
+    FieldOf(dealer,"average").Text="От $"+q.ask.ToString("N0")+(q.lotSize==1000?" / кг":q.lotSize>1?" / "+q.lotSize+" шт.":"");
+    FieldOf(dealer,"spread").Text="Скан "+when.ToString("dd.MM HH:mm")+(ok?" · средняя API $"+q.avg.Value.ToString("N2"):"");
+    variants.Text=q.lotSize>1?scan.Substring(scan.IndexOf('\n')+1):"";
+    if(q.buyerItem){
+     var offer=new ItemQuote{buyerCents=q.buyerCents,avg=q.ask,sold=1};
+     variants.Text=BuyerComparison(offer).Replace("выгоднее на","выше на");
+     FieldOf(dealer,"spread").Text+="\nСравнение до комиссии · цена предложения";
+    }
+   }else variants.Text=scan+(variants.Text==""?"":"\n"+variants.Text);
   }
   variants.Visibility=variants.Text==""?Visibility.Collapsed:Visibility.Visible;
   FieldOf(dealer,"average").FontSize=variants.Text==""?22:16;

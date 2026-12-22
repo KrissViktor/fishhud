@@ -99,6 +99,12 @@ try{
 
  const {lotSize}=await import('./ext.mjs')
  assert.deepEqual([39,172,282,37,38,253,254,171,864,1233,574,805,476].map(lotSize),[200,200,50,50,50,50,250,30,1000,1000,1,1,1])
+ const listingBatch={rows:[{id:'42',price:7000}]}
+ assert.equal((await post('/listings',listingBatch,'bad')).status,401)
+ assert.equal((await post('/listings',{rows:[{id:'999999',price:1}]})).status,400)
+ assert.equal((await (await post('/listing-items',{})).json()).fish,'42')
+ assert.equal((await (await post('/listings',listingBatch)).json()).received,1)
+ assert.equal((await (await get('/external/items')).json()).rows.find(x=>x.id==='42').ask,7000)
  const buyerBatch={rows:[{id:'574',cents:5176},{id:'805',cents:69459}]}
  assert.equal((await post('/buyer',buyerBatch,'bad')).status,401)
  assert.equal((await post('/buyer',{rows:[...buyerBatch.rows,{id:'?',cents:100}]})).status,400)
@@ -117,6 +123,7 @@ try{
  const quotes=await (await post('/trade-quotes',{})).json()
  assert.equal(quotes.find(q=>q.kind==='items'&&q.id==='42').avg,200)
  assert.equal(quotes.length,4)
+ assert.equal(quotes.find(q=>q.kind==='items'&&q.id==='42').ask,7000)
  const resale=await (await post('/trade-quotes',{includeBuyer:true})).json()
  assert.equal(resale.filter(q=>q.buyerItem).length,41)
  assert.equal(resale.find(q=>q.id==='574').buyerCents,5300)
