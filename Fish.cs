@@ -530,6 +530,7 @@ partial class Fish {
   return IntPtr.Zero;
  }
  [STAThread] static int Main(string[] args){
+  if(args.Length==2&&args[0]=="--tip-test")return TipTest(args[1]);
   if(args.Length==3&&args[0]=="--assist-test")return AssistTest(args);
   bool test=args.Contains("--test");
   try{

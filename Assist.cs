@@ -236,8 +236,16 @@ partial class Fish {
   }catch{quoteStatus="Нет связи с каталогом";quotes=new ItemQuote[0];nextQuotes=DateTime.UtcNow.AddSeconds(30);}
   finally{fetching=false;}
  }
- static string Norm(string s){return Regex.Replace((s??"").ToLowerInvariant().Replace('ё','е'),@"[^\p{L}\d]","");}
+ static string Norm(string s){
+  var text=Regex.Replace((s??"").ToLowerInvariant().Replace('ё','е'),@"[^\p{L}\d]","");
+  // Windows RU OCR can mix Cyrillic and Latin letters in model suffixes.
+  return Regex.Replace(text,@"[мm][кk](?=\d)","mk");
+ }
  static ItemQuote[] MatchQuotes(string raw,ItemQuote[] all){
+  if(raw.StartsWith("title:",StringComparison.Ordinal)){
+   var title=Norm(raw.Substring(6));
+   return all.Where(q=>q.kind=="items"&&(q.normalized??Norm(q.name))==title).ToArray();
+  }
   var s=Norm(raw);string gender=s.Contains("длямуж")?"0":s.Contains("дляжен")?"1":"";
   if(gender!=""){
    int split=raw.IndexOf('\n');
@@ -325,6 +333,16 @@ partial class Fish {
     if(Norm(name).Length>=3)return (normalized.Contains("длямуж")?"Для мужчин":"Для женщин")+"\n"+name;
    }
   }
+  // Match inventory items by the heading, never by a shorter name inside a description.
+  var titleArea=new RectI(r.X,r.Y,r.Width,Math.Min(r.Height,r.Width*14/100));
+  var title=Read(b,titleArea,scale,true);
+  var key=Norm(title);
+  if(key.Length>=3&&quotes.Any(q=>q.kind=="items"&&(q.normalized??Norm(q.name)).StartsWith(key+"mk",StringComparison.Ordinal))){
+   var second=Read(b,titleArea,scale+1,true);
+   if(Norm(second)!=key)return "title:"+second;
+  }
+  if(key.Length>=3&&quotes.Any(q=>q.kind=="items"&&(key.StartsWith(q.normalized??Norm(q.name),StringComparison.Ordinal)|| (q.normalized??Norm(q.name)).StartsWith(key,StringComparison.Ordinal))))
+   return "title:"+title;
   return raw;
  }
  class Offer{
@@ -401,6 +419,25 @@ partial class Fish {
  }
  static double Num(string s){return double.Parse(s.Replace(',','.'),System.Globalization.CultureInfo.InvariantCulture);}
  static bool testAssist;
+ static int TipTest(string path){
+  using(var src=new Bitmap(path)){
+   quotes=new[]{
+    new ItemQuote{id="281",kind="items",name="Дефибриллятор"},
+    new ItemQuote{id="573",kind="items",name="Списанный дефибриллятор"},
+    new ItemQuote{id="627",kind="items",name="Дефибриллятор Mk2"}
+   };
+   File.WriteAllText("tip.log","");
+   foreach(int w in new[]{src.Width,src.Width/2})using(var b=new Bitmap(src,w,src.Height*w/src.Width)){
+    var rect=new RectI(0,0,b.Width,b.Height);
+    string raw=ReadTip(b,rect);
+    var hits=MatchQuotes(raw,quotes);
+    File.AppendAllText("tip.log",raw+" => "+string.Join(",",hits.Select(x=>x.id))+"\n");
+    if(hits.Length!=1||hits[0].id!="627")return 71;
+    foreach(int scale in new[]{1,2,3,4})File.AppendAllText("tip.log",scale+" "+Read(b,new RectI(0,0,b.Width,b.Width*14/100),scale,true)+"\n");
+   }
+  }
+  return 0;
+ }
  static int AssistTest(string[] args){
   testAssist=true;
   try{
@@ -538,6 +575,11 @@ partial class Fish {
    Get<ComboBox>(w,"density").SelectedIndex=0;w.Close();
    if(layout.density!=2)throw new Exception("layout cancel");
    var prices=new[]{"7","10"}.Select(slot=>new ItemQuote{kind="clothes",name="Черная кобура",id=slot+"-100-0-0-0",sold=1,avg=300}).ToArray();
+   var devices=new[]{"Дефибриллятор","Списанный дефибриллятор","Дефибриллятор Mk2"}.Select(n=>new ItemQuote{name=n,kind="items"}).ToArray();
+   foreach(var device in devices)if(MatchQuotes("title:"+device.name,devices).Single()!=device)throw new Exception("item variant");
+   foreach(string suffix in new[]{"МК2","Mк 2","Мk.2","Mk-2"})
+    if(MatchQuotes("title:Дефибриллятор "+suffix,devices).Single()!=devices[2])throw new Exception("mixed alphabet");
+   if(MatchQuotes("title:Дефибриллятор Mk3",devices).Any())throw new Exception("unknown model");
    var hats=new[]{
     new ItemQuote{kind="wiki",name="Черная спортивная шапка",id="0-500-1-1-1"},
     new ItemQuote{kind="clothes",name="Белая спортивная шапка",id="2-28-0-1-1",avg=250,sold=1},
