@@ -210,7 +210,7 @@ const clean=s=>typeof s==='string' && s.length<=150
 const server=createServer(async(req,res)=>{
  const send=(code,data='',type='application/json')=>{
   try{logAccess(req,code)}catch{console.error("Audit write failed")}
-  res.writeHead(code,{'Content-Type':type,'Cache-Control':'no-store','X-Content-Type-Options':'nosniff','Referrer-Policy':'no-referrer','Content-Security-Policy':"default-src 'self'; style-src 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'"})
+  res.writeHead(code,{'Content-Type':type,'Cache-Control':'no-store','X-Content-Type-Options':'nosniff','Referrer-Policy':'no-referrer','Content-Security-Policy':"default-src 'self'; img-src 'self' https://*.majestic-files.net; style-src 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'"})
   res.end(typeof data==='object'&&!Buffer.isBuffer(data)?JSON.stringify(data):data)
  }
  try{

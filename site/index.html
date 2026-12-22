@@ -265,6 +265,20 @@ footer .majesticLink{color:#eee;text-decoration:underline;text-underline-offset:
 #feedList .genderTag[data-gender="0"],#feedBody .genderTag[data-gender="0"]{background:#24354a;color:#b1d6ff}
 #feedBody .clothesMeta{margin-bottom:16px}
 @media(max-width:680px){#external .filters:has(#clothesGender:not([hidden])) input{flex:1 0 100%}#external .filters select{min-width:0;flex:1}}
+
+#clothesGov[hidden]{display:none}
+#external .filters{flex-wrap:wrap}
+#feedList .product{display:flex;align-items:center;gap:14px;min-width:0}
+#feedList .productName{color:#fff;overflow-wrap:anywhere}
+.asset{display:grid;place-items:center;flex:none;width:76px;height:76px;background:#141416;border:1px solid #ffffff12;border-radius:12px;overflow:hidden;color:#aaa}
+.asset img{display:block;width:100%;height:100%;min-height:0;min-width:0;object-fit:contain}
+#feedBody .asset{width:100%;height:clamp(140px,26vh,260px);margin:12px 0;background:radial-gradient(ellipse,#38383c,#131315)}
+#feedBody .clothesMeta{margin-bottom:20px}
+#feedBody .clothesMeta a{color:#ffabc6;margin-left:auto}
+#feedList .gov.yes,#feedBody .gov.yes{color:#6ee6bb}
+#feedList .gov.no,#feedBody .gov.no{color:#ff96a8}
+@media(min-width:601px){#feedList button:has(.asset){grid-template-columns:minmax(0,2.4fr) 1fr 1fr 12px}}
+@media(max-width:680px){#external .filters:has(#clothesGov:not([hidden])) #feedSort{flex-basis:100%}.asset{width:62px;height:62px}}
 </style>
 <dialog id="firstPass"><h2>Создайте пароль</h2><p>В следующий раз можно войти без оверлея.</p><form class="credentials" id="createPass"><label>Статик<input readonly name="number" autocomplete="username" inputmode="numeric" pattern="[0-9]{1,12}" required></label>
 <label id="currentLabel">Текущий пароль<input name="current" type="password" autocomplete="current-password" maxlength="128" required></label><label>Новый пароль<input name="password" type="password" autocomplete="new-password" placeholder="От 8 символов" minlength="8" maxlength="128" required></label><label>Повторите пароль<input name="confirm" type="password" autocomplete="new-password" required></label><button>Сохранить пароль</button><output role="alert"></output></form><button id="forgot" type="button">Забыли пароль?</button><p hidden id="recoveryHelp">В трее нажмите правой кнопкой на HUD → «Открыть сайт». В новой вкладке в течение 10 минут выберите «Сменить пароль» → «Забыли пароль?».</p><form method="dialog"><button>Закрыть</button></form></dialog><main><header><div class="brand"><small>KrissViktor for</small><b><a class="majesticLink" href="https://majestic-rp.ru/" rel="noreferrer">Majestic</a> - <i>HUD</i></b></div><div><span id="status">Проверка доступа…</span> <button hidden id="managePass">Пароль</button> <button id="logout" hidden>Выйти</button></div></header>
@@ -286,7 +300,7 @@ footer .majesticLink{color:#eee;text-decoration:underline;text-underline-offset:
 <section id="external" hidden>
 <article><small>LAS VEGAS &nbsp; / &nbsp; RU9</small><h2>Экономика и территории</h2>
 <nav id="feedNav" aria-label="Данные сервера"><div><small>Маркетплейс</small></div><div><small>Недвижимость</small></div><div><small>Влияние</small></div></nav>
-<div class="filters"><input type="search" id="feedQuery" placeholder="Поиск по названию или ID" aria-label="Поиск"><select id="clothesGender" hidden aria-label="Пол персонажа"><option value="">Вся одежда</option><option value="0">Мужская</option><option value="1">Женская</option></select><select id="feedSort" aria-label="Сортировка"></select></div>
+<div class="filters"><input type="search" id="feedQuery" placeholder="Поиск по названию или ID" aria-label="Поиск"><select id="clothesGender" hidden aria-label="Пол персонажа"><option value="">Вся одежда</option><option value="0">Мужская</option><option value="1">Женская</option></select><select id="clothesGov" hidden aria-label="Допуск в госструктуры"><option value="">Госструктуры · все</option><option value="yes">Разрешено</option><option value="no">Не разрешено</option><option value="unknown">Нет данных</option></select><select id="feedSort" aria-label="Сортировка"></select></div>
 <p id="feedStatus" role="status"></p><div id="feedList"></div><button id="feedMore" hidden>Показать ещё</button></article>
 </section>
 <dialog id="feedView"><form method="dialog"><button aria-label="Закрыть">×</button></form><div id="feedBody"></div></dialog>

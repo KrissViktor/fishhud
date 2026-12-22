@@ -728,13 +728,38 @@ async function poll(){
 poll()
 
 function serverExplorer(){
- const gender=el('clothesGender')
+ const gender=el('clothesGender'),gov=el('clothesGov')
+ const permission=r=>r.wiki?.state===true?'yes':r.wiki?.state===false?'no':'unknown'
+ function preview(parent,r,large=false){
+  let path
+  if(kind==='clothes'&&r.wiki?.image)path='clothesImages/'+r.wiki.image+'.webp'
+  if(kind==='vehicles'&&/^[a-z0-9_-]+$/i.test(r.id))path='img/vehicles/'+r.id+'.png'
+  if(kind==='items'&&/^[0-9]+$/.test(r.id))path='img/inventory/items/'+r.id+'.webp'
+  if(!path&&!['items','vehicles','clothes'].includes(kind))return
+  const box=add(parent,'span',large?'Нет изображения':'—','asset')
+  if(!path)return
+  const img=new Image()
+  img.alt=large?r.name:''
+  img.loading=large?'eager':'lazy'
+  img.decoding='async'
+  img.referrerPolicy='no-referrer'
+  img.onerror=()=>{box.textContent=large?'Нет изображения':'—'}
+  box.replaceChildren(img)
+  img.src='https://cdn.majestic-files.net/public/master/static/'+path
+ }
  function clothing(parent,r){
   const meta=add(parent,'span','','clothesMeta')
   const code=String(r.gender)
   const tag=add(meta,'span',code==='0'?'Мужская':code==='1'?'Женская':'Пол не указан','genderTag')
   tag.dataset.gender=code
   add(meta,'span','ID '+r.id)
+  const flag=permission(r)
+  add(meta,'span','Госструктуры · '+({yes:'разрешено',no:'не разрешено',unknown:'нет данных'})[flag],'gov '+flag)
+  if(parent===body&&r.wiki){
+   const link=add(meta,'a','Majestic Wiki ↗')
+   link.href='https://wiki.majestic-rp.ru/ru/clothes/'+(code==='1'?'female':'male')+'/'+r.wiki.type+'/'+r.wiki.drawable+'?texture='+r.id.split('-')[2]
+   link.target='_blank';link.rel='noopener noreferrer'
+  }
  }
  const types={items:'Предметы',vehicles:'Транспорт',clothes:'Одежда',houses:'Дома',apartments:'Квартиры',offices:'Офисы',warehouses:'Склады',mansions:'Особняки',multipurpose:'ПСН',captures:'Капты','rating-organizations':'Организации'}
  const view=el('feedView'),body=el('feedBody'),query=el('feedQuery'),sort=el('feedSort'),list=el('feedList'),more=el('feedMore'),status=el('feedStatus')
@@ -750,12 +775,14 @@ function serverExplorer(){
  function paint(){
   list.replaceChildren()
   const term=query.value.trim().toLowerCase()
-  const filtered=rows.filter(r=>(kind!=='clothes'||!gender.value||String(r.gender)===gender.value)&&[r.name,r.id,r.familyName,r.tag,r.familyTag,r.model,r.real].join(' ').toLowerCase().includes(term))
+  const filtered=rows.filter(r=>(kind!=='clothes'||!gender.value||String(r.gender)===gender.value)&&(kind!=='clothes'||!gov.value||permission(r)===gov.value)&&[r.name,r.id,r.familyName,r.tag,r.familyTag,r.model,r.real].join(' ').toLowerCase().includes(term))
   filtered.sort((a,b)=>sort.value==='name'?a.name.localeCompare(b.name,'ru',{numeric:true}):sort.value==='rank'?a.rank-b.rank:(b[sort.value]||0)-(a[sort.value]||0))
   status.textContent=stamp+'  ·  Найдено '+fmt(filtered.length)
   for(const r of filtered.slice(0,limit)){
    const btn=add(list,'button')
-   const title=add(btn,'b',r.name)
+   const wrap=add(btn,'b','','product')
+   preview(wrap,r)
+   const title=add(wrap,'span',r.name,'productName')
    if(kind==='clothes')clothing(title,r)
    if(r.real&&r.real!==r.name)add(title,'span',r.real,'realName')
    add(btn,'span',market?'Продано '+fmt(r.soldCount):ranking?'Влияние '+fmt(r.influence):'Зона №'+r.zoneId)
@@ -768,7 +795,7 @@ function serverExplorer(){
  async function load(type){
   const seq=++version
   if(type!==kind||!sort.length){
-   gender.hidden=type!=='clothes';gender.value=''
+   gov.value='';gov.hidden=gender.hidden=type!=='clothes';gender.value=''
    kind=type;query.value='';limit=30;rows=[];sort.replaceChildren();list.replaceChildren();more.hidden=true
    ranking=kind==='rating-organizations'
    market=!ranking&&!['mansions','captures','multipurpose'].includes(kind)
@@ -789,6 +816,7 @@ function serverExplorer(){
   body.replaceChildren()
   add(body,'small','RU9  /  '+types[kind].toUpperCase()+(kind==='clothes'?'':'  /  '+r.id))
   add(body,'h2',r.name)
+  preview(body,r,true)
   if(kind==='clothes')clothing(body,r)
   if(r.real&&r.real!==r.name)add(body,'p',r.real)
   const grid=add(body,'div','','metrics')
@@ -857,7 +885,7 @@ function serverExplorer(){
   const btn=add(el('feedNav').children[group],'button',label);btn.dataset.type=type;btn.onclick=()=>load(type)
  }
  more.onclick=()=>{limit+=30;paint()}
- gender.onchange=query.oninput=sort.onchange=()=>{limit=30;paint()}
+ gov.onchange=gender.onchange=query.oninput=sort.onchange=()=>{limit=30;paint()}
  setInterval(()=>{if(data&&!el('external').hidden&&!view.open&&!document.hidden)load(kind)},180000)
  return {open:()=>load(kind),clear(){version++;rows=[];view.close();body.replaceChildren();list.replaceChildren();sort.replaceChildren();query.value='';status.textContent=''}}
 }

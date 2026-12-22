@@ -1,3 +1,4 @@
+const wiki=JSON.parse(readFileSync(new URL('./wiki.json',import.meta.url)))
 const vehicles=JSON.parse(readFileSync(new URL('./vehicles.json',import.meta.url)))
 import {readFileSync,existsSync} from 'node:fs'
 const groups=['items','mansions','vehicles','multipurpose','captures','rating-organizations','houses','apartments','clothes','warehouses','offices']
@@ -41,6 +42,10 @@ export function startFeed(db){
   const rows=id?sql('SELECT * FROM feed_history WHERE kind=? AND id=? ORDER BY at DESC LIMIT 500').all(kind,id):sql('SELECT * FROM feed_now WHERE kind=?').all(kind)
   return {status,rows:rows.map(r=>{const row=JSON.parse(r.body)
    if(kind==='vehicles'&&Object.hasOwn(vehicles,r.id)){row.real=row.name;row.name=vehicles[r.id]}
+   if(kind==='clothes'&&Object.hasOwn(wiki,r.id)){
+    const [image,state,type,drawable]=wiki[r.id]
+    row.wiki={image,state,type,drawable}
+   }
    return {...row,id:r.id,at:r.at}
   })}
  }
