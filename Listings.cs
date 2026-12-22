@@ -116,6 +116,7 @@ partial class Fish {
   return "";
  }
  static volatile Dictionary<string,string> listingCatalog;
+ static List<int> listingAmounts=new List<int>();
  static string listingStatus="";
  static bool listingLoading,listingSending;
  static DateTime catalogRetry,listingRetry;
@@ -173,6 +174,7 @@ partial class Fish {
  }
  static void PresentListings(List<Listing> rows){
   var marks=new List<PointF>();
+  var amounts=new List<int>();
   var changes=new Dictionary<string,int>();
   if(rows!=null)foreach(var row in rows){
    string id;
@@ -182,6 +184,7 @@ partial class Fish {
    if(!savedListings.TryGetValue(id,out prior)||prior!=row.price||!listingTimes.TryGetValue(id,out last)||last<DateTime.UtcNow.AddMinutes(-5))
     changes[id]=row.price;
    marks.Add(row.mark);
+   amounts.Add(row.price);
   }
   string status=string.IsNullOrEmpty(key)?"Нужна авторизация":listingCatalog==null?
    (listingLoading?"Загрузка предметов…":"Каталог недоступен"):"Откройте «Предметы» и прокрутите список";
@@ -194,12 +197,14 @@ partial class Fish {
     if(File.Exists(path))File.Replace(path+".tmp",path,null);else File.Move(path+".tmp",path);
     savedListings=next;
     foreach(var p in changes){listingQueue[p.Key]=p.Value;listingTimes[p.Key]=DateTime.UtcNow;}
-   }catch(Exception){marks.Clear();status="Не удалось записать цены";}
+   }catch(Exception){marks.Clear();amounts.Clear();status="Не удалось записать цены";}
   }
   SendListings();
   if(marks.Count>0)status="Считано "+marks.Count+" из "+listingCardCount+" · "+(listingQueue.Count==0?"на сайте":listingSending?"отправка…":"локально · повтор отправки");
   string text="Сканирование маркетплейса\n"+status;
-  if(cacheKey!="listings"||listingStatus!=text||!marketMarks.SequenceEqual(marks))marketMarks=marks;
+  if(cacheKey!="listings"||listingStatus!=text||!marketMarks.SequenceEqual(marks)||!listingAmounts.SequenceEqual(amounts)){
+   listingAmounts=amounts;marketMarks=marks;
+  }
   listingStatus=text;cacheKey="listings";ShowMarketMarks();
  }
  static int ListingsTest(string path){

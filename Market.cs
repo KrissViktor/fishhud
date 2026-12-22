@@ -29,7 +29,8 @@ partial class Fish {
    var canvas=(Canvas)marketLayer.Content;
    canvas.Children.Clear();
    double d=Math.Max(18,height/42);
-   foreach(var point in marketMarks){
+   for(int index=0;index<marketMarks.Count;index++){
+    var point=marketMarks[index];
     var badge=new Border{
      Width=d,Height=d,CornerRadius=new System.Windows.CornerRadius(d/2),
      Background=new System.Windows.Media.SolidColorBrush(System.Windows.Media.Color.FromRgb(13,135,90)),
@@ -38,7 +39,17 @@ partial class Fish {
       FontSize=d*.66,FontWeight=System.Windows.FontWeights.Bold,Foreground=System.Windows.Media.Brushes.White,
       HorizontalAlignment=System.Windows.HorizontalAlignment.Center,VerticalAlignment=System.Windows.VerticalAlignment.Center}
     };
-    Canvas.SetLeft(badge,point.X*width-d/2);Canvas.SetTop(badge,point.Y*height-d/2);
+    if(cacheKey=="listings"&&mode==4&&index<listingAmounts.Count){
+     var caption=(TextBlock)badge.Child;
+     caption.Text="✓  $"+listingAmounts[index].ToString("N0",CultureInfo.InvariantCulture).Replace(',', ' ');
+     caption.FontFamily=new System.Windows.Media.FontFamily("Segoe UI");
+     caption.FontSize=d*.53;
+     badge.Padding=new System.Windows.Thickness(d*.29,0,d*.29,0);
+     badge.Width=double.NaN;
+     badge.Measure(new System.Windows.Size(double.PositiveInfinity,d));
+     badge.Width=badge.DesiredSize.Width;
+    }
+    Canvas.SetLeft(badge,point.X*width+d/2-badge.Width);Canvas.SetTop(badge,point.Y*height-d/2);
     canvas.Children.Add(badge);
    }
    if(cacheKey=="listings"&&mode==4){
@@ -67,6 +78,16 @@ partial class Fish {
    if(children.Count!=1||Math.Abs(Canvas.GetTop(children[0])+((Border)children[0]).Height/2-height*.5)>1)throw new Exception("Market scroll");
    marketMarks.Clear();drawnMarket=null;DrawMarks(width,height);
    if(children.Count!=0)throw new Exception("Market clear");
+   int previousMode=mode;
+   mode=4;cacheKey="listings";
+   marketMarks=new List<PointF>{new PointF(.5f,.5f)};
+   listingAmounts=new List<int>{450000};
+   DrawMarks(width,height);
+   var priceBadge=(Border)children[0];
+   if(((TextBlock)priceBadge.Child).Text!="✓  $450 000"||priceBadge.Width>width*.075)
+    throw new Exception("Listing price badge");
+   mode=previousMode;cacheKey=null;listingAmounts.Clear();marketMarks=new List<PointF>();
+   DrawMarks(width,height);
   }
  }
  static readonly System.Collections.Concurrent.ConcurrentDictionary<string,byte> iconQueue=new System.Collections.Concurrent.ConcurrentDictionary<string,byte>();
