@@ -179,8 +179,32 @@ footer .majesticLink{color:#eee;text-decoration:underline;text-underline-offset:
  .rankRow{grid-template-columns:20px minmax(0,1fr);gap:6px}
  .rankRow b{grid-column:2}
 }
+
+.credentials{display:grid;gap:14px;margin:16px 0}
+.credentials input{display:block;width:100%;margin-top:5px}
+.credentials button,#feedNav .selected{background:#db1352;color:white;border-color:#db1352;font-weight:700}
+.credentials output{color:#ff94b5}
+#firstPass,#feedView{background:#191919;color:white;max-height:88dvh;border:1px solid #444;border-radius:20px;padding:clamp(16px,3vw,30px);width:min(94vw,440px)}
+#feedView{width:min(94vw,780px)}
+#feedView form{float:right}#feedView form button{font-size:22px}
+#feedNav{gap:7px;flex-wrap:wrap}#feedNav button{padding:8px 13px}
+#external small,#feedView small{color:#ff6794;font-weight:700;letter-spacing:1px}
+#external h2,#feedView h2{margin:6px 0 20px;overflow-wrap:anywhere}
+#external .filters{display:flex;flex-wrap:wrap;gap:10px;margin-top:22px}
+#external input{flex:1;min-width:0}
+#feedStatus,#feedBody p,.metric span,#feedList span{color:#c6c6c6}
+#feedList button,.observation{display:grid;align-items:center;width:100%;grid-template-columns:minmax(0,1.4fr) minmax(0,1fr) minmax(0,1fr) 12px;gap:12px;padding:14px 10px;text-align:left;background:none;border:0;border-top:1px solid #383838;border-radius:0;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+#feedList button:hover,#feedList button:focus-visible{background:#332128}
+#feedList em,.metric b{font-style:normal;color:#ff709c;font-weight:700}
+#feedMore{margin:15px auto 0}
+.observation{grid-template-columns:1fr 1.5fr}
+.metrics{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:8px}
+.metric{display:grid;padding:12px;background:#262626;border-radius:12px}
+#feedBody svg{display:block;width:100%;margin:12px 0}
+@media(max-width:600px){#feedList button{grid-template-columns:1fr 1fr 12px;gap:5px}#feedList b{grid-column:1/-1}.observation{grid-template-columns:1fr}}
 </style>
-<main><header><div class="brand"><small>KrissViktor for</small><b><a class="majesticLink" href="https://majestic-rp.ru/" rel="noreferrer">Majestic</a> - <i>HUD</i></b></div><div><span id="status">Проверка доступа…</span> <button id="logout" hidden>Выйти</button></div></header>
+<dialog id="firstPass"><h2>Создайте пароль</h2><p>В следующий раз можно войти без оверлея.</p><form class="credentials" id="createPass"><label>Статик<input readonly name="number" autocomplete="username" inputmode="numeric" pattern="[0-9]{1,12}" required></label>
+<label>Пароль<input name="password" type="password" autocomplete="new-password" placeholder="От 12 символов" minlength="12" maxlength="128" required></label><label>Повторите пароль<input name="confirm" type="password" autocomplete="new-password" required></label><button>Сохранить пароль</button><output role="alert"></output></form><form method="dialog"><button>Позже</button></form></dialog><main><header><div class="brand"><small>KrissViktor for</small><b><a class="majesticLink" href="https://majestic-rp.ru/" rel="noreferrer">Majestic</a> - <i>HUD</i></b></div><div><span id="status">Проверка доступа…</span> <button id="logout" hidden>Выйти</button></div></header>
 <section id="locked">
 <div class="intro">
 <div><small>FISHHUD &nbsp; / &nbsp; WINDOWS</small>
@@ -189,12 +213,20 @@ footer .majesticLink{color:#eee;text-decoration:underline;text-underline-offset:
 <div class="downloads"><a class="download" href="https://github.com/KrissViktor/fishhud/releases/latest/download/FishHUD.zip"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 3v12m-5-5 5 5 5-5M4 16v5h16v-5"/></svg>Скачать</a>
 <a href="https://github.com/KrissViktor/fishhud" target="_blank" rel="noopener noreferrer">GitHub ↗</a></div>
 <small>FishHUD.zip · Последняя версия для Windows</small></div>
-<article><strong>Как войти на сайт</strong>
+<article><h2>Вход в Majestic HUD</h2><form class="credentials" id="signIn"><label>Статик<input name="number" autocomplete="username" inputmode="numeric" pattern="[0-9]{1,12}" required></label>
+<label>Пароль<input name="password" type="password" autocomplete="current-password" placeholder="От 12 символов" minlength="12" maxlength="128" required></label><button>Войти</button><output role="alert"></output></form><strong>Впервые на сайте?</strong>
 <p>Если оверлей уже установлен, нажмите правой кнопкой на его значок в трее и выберите <b>«Открыть сайт»</b>.</p>
 <details><summary>Первая установка</summary><ol><li>Распакуйте архив и запустите FishHUD.exe.</li><li>В настройках укажите ник и статик, затем отправьте заявку.</li><li>После одобрения включите синхронизацию и откройте сайт через трей.</li></ol></details></article>
 </div></section>
 <section id="content" hidden>
-<nav id="pages" aria-label="Разделы"><button data-page="work">Обзор</button><button data-page="atlas">Атлас рыб</button><button data-page="ranking">Рейтинг</button><button data-page="prices">Рыбный рынок</button><button id="accessTab" data-page="access" hidden>Доступ</button></nav>
+<nav id="pages" aria-label="Разделы"><button data-page="work">Обзор</button><button data-page="atlas">Атлас рыб</button><button data-page="ranking">Рейтинг</button><button data-page="prices">Рыбный рынок</button><button data-page="external">Сервер RU9</button><button id="accessTab" data-page="access" hidden>Доступ</button></nav>
+<section id="external" hidden>
+<article><small>LAS VEGAS &nbsp; / &nbsp; RU9</small><h2>Экономика и территории</h2>
+<nav id="feedNav" aria-label="Данные сервера"></nav>
+<div class="filters"><input type="search" id="feedQuery" placeholder="Поиск по названию или ID" aria-label="Поиск"><select id="feedSort" aria-label="Сортировка"></select></div>
+<p id="feedStatus" role="status"></p><div id="feedList"></div><button id="feedMore" hidden>Показать ещё</button></article>
+</section>
+<dialog id="feedView"><form method="dialog"><button aria-label="Закрыть">×</button></form><div id="feedBody"></div></dialog>
 <div id="work">
 <aside><h2>Игроки <small id="online"></small></h2>
 <input type="search" id="search" placeholder="Ник или статик" aria-label="Найти игрока">

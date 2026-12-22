@@ -1,3 +1,6 @@
+import {startFeed} from './ext.mjs'
+import {promisify} from 'node:util'
+import {scrypt,timingSafeEqual} from 'node:crypto'
 import {createServer} from 'node:http'
 import {randomBytes,createHash} from 'node:crypto'
 import {DatabaseSync} from 'node:sqlite'
@@ -91,6 +94,48 @@ setInterval(()=>{
 },30000).unref()
 db.exec("CREATE TABLE IF NOT EXISTS hud_sync(device TEXT PRIMARY KEY REFERENCES devices(hash) ON DELETE CASCADE,version TEXT,lastSync INTEGER,offline INTEGER)")
 const issuer=id=>admin(id)&&sql('SELECT staticId FROM owners WHERE id=?').get(id)?.staticId==='276490'
+db.exec('CREATE TABLE IF NOT EXISTS passwords(owner INTEGER PRIMARY KEY REFERENCES owners ON DELETE CASCADE,salt TEXT,secret TEXT)')
+const setup=new Map(), attempts=new Map()
+setInterval(()=>{
+ for(const map of [setup,attempts])for(const [k,v] of map)if(v.until<Date.now())map.delete(k)
+},60000).unref()
+let hashing=0
+async function password(req,res,send,sessionHash,flags){
+ if(req.method!=='POST'||req.headers.origin!==origin)return send(403)
+ let size=0;const chunks=[]
+ for await(const chunk of req){if((size+=chunk.length)>2048)return send(413);chunks.push(chunk)}
+ const {number,password}=JSON.parse(Buffer.concat(chunks).toString())
+ if(typeof number!=='string'||!/^\d{1,12}$/.test(number)||typeof password!=='string'||password.length<12||password.length>128)return send(400)
+ const creating=req.url==='/password/set'
+ const lookup=()=>sql('SELECT o.id,d.hash,p.salt,p.secret FROM owners o JOIN devices d ON d.owner=o.id LEFT JOIN passwords p ON p.owner=o.id WHERE o.staticId=? AND o.seen>0 ORDER BY d.rowid LIMIT 1').get(number)
+ const user=lookup()
+ const allowed=()=>user&&setup.get(sessionHash)?.until>Date.now()&&sql('SELECT 1 FROM browser_sessions WHERE hash=? AND owner=? AND expires>?').get(sessionHash,user.id,Date.now())
+ if(creating&&(!allowed()||user.secret))return send(403)
+ if(hashing>=2)return send(429)
+ const key=digest(number),now=Date.now()
+ if(attempts.size>5000)return send(429)
+ const limit=attempts.get(key)
+ if(limit?.until>now&&limit.count>=6)return send(429)
+ attempts.set(key,limit?.until>now?{...limit,count:limit.count+1}:{until:now+300000,count:1})
+ const salt=user?.salt||token()
+ hashing++
+ let result
+ try{result=await promisify(scrypt)(password,salt,64,{N:131072,r:8,p:1,maxmem:160*1024*1024})}finally{hashing--}
+ if(!user||lookup()?.id!==user.id)return send(401)
+ if(creating){
+  if(!allowed()||!sql('INSERT OR IGNORE INTO passwords VALUES(?,?,?)').run(user.id,salt,result.toString('hex')).changes)return send(403)
+  setup.delete(sessionHash)
+ }else{
+  if(!user.secret||!timingSafeEqual(result,Buffer.from(user.secret,'hex'))||lookup()?.hash!==user.hash)return send(401)
+  const sid=token()
+  if(sessionHash)sql('DELETE FROM browser_sessions WHERE hash=?').run(sessionHash)
+  sql('INSERT INTO browser_sessions VALUES(?,?,?,?,?)').run(digest(sid),user.id,user.hash,'password',Date.now()+7*day)
+  res.setHeader('Set-Cookie','hud='+sid+flags)
+ }
+ attempts.delete(key)
+ return send(200,{})
+}
+const external=startFeed(db)
 const html=readFileSync(new URL('./index.html',import.meta.url))
 const script=readFileSync(new URL('./app.js',import.meta.url))
 const clean=s=>typeof s==='string' && s.length<=150
@@ -105,6 +150,7 @@ const server=createServer(async(req,res)=>{
  const sessionHash=cookie&&digest(cookie)
  const browser=cookie&&sql('SELECT owner AS id,expires AS end FROM browser_sessions WHERE hash=? AND expires>?').get(sessionHash,Date.now())
  const flags='; HttpOnly; SameSite=Strict; Path=/'+(secure?'; Secure':'')
+ if(path==='/password'||path==='/password/set')return await password(req,res,send,sessionHash,flags)
  if(path==='/logout'&&req.method==='POST'){
   if(req.headers.origin!==origin)return send(403)
   if(cookie)sql('DELETE FROM browser_sessions WHERE hash=?').run(sessionHash)
@@ -183,7 +229,9 @@ const server=createServer(async(req,res)=>{
    const icon=sql('SELECT jpeg FROM icons WHERE name=?').get(decodeURIComponent(path.slice(6)))
    return icon?send(200,Buffer.from(icon.jpeg),'image/jpeg'):send(404)
   }
+  if(path.startsWith('/external/'))return send(200,external(new URL(path,origin)))
   if(path==='/data')return send(200,{
+   setup:setup.get(sessionHash)?.until>Date.now()?sql('SELECT staticId FROM owners WHERE id=? AND NOT EXISTS(SELECT 1 FROM passwords WHERE owner=owners.id)').get(session.id)?.staticId:undefined,
    clients:issuer(session.id)?sql("SELECT d.owner,substr(d.code,1,10) AS pc,s.version,s.lastSync,s.offline FROM devices d LEFT JOIN hud_sync s ON s.device=d.hash ORDER BY s.lastSync DESC").all():undefined,
    canIssue:issuer(session.id),requests:issuer(session.id)?requestsForAdmin():[],photos:sql('SELECT owner,car,slot FROM carphotos').all(),canRemove:admin(session.id),viewer:session.id,icons:sql('SELECT name FROM icons').all().map(r=>r.name),
    owners:sql('SELECT id,nick,job,seen,staticId FROM owners WHERE seen>0 OR EXISTS(SELECT 1 FROM events WHERE owner=owners.id)').all(),
@@ -256,7 +304,8 @@ const server=createServer(async(req,res)=>{
   const sid=token()
   if(cookie)sql('DELETE FROM browser_sessions WHERE hash=?').run(sessionHash)
   sql('INSERT INTO browser_sessions VALUES(?,?,?,?,?)').run(digest(sid),t.id,t.device,t.login,Date.now()+7*day)
-  res.setHeader('Set-Cookie','hud='+sid+flags)
+  setup.set(digest(sid),{until:Date.now()+600000})
+    res.setHeader('Set-Cookie','hud='+sid+flags)
   return send(200,{})
  }
  if(path==='/offline'){
@@ -279,7 +328,7 @@ const server=createServer(async(req,res)=>{
  const original=new Map()
  const login=validCode(body.login)?body.login:''
  if(login){
-  sql('DELETE FROM browser_sessions WHERE device=? AND login<>?').run(auth,login)
+  sql('DELETE FROM browser_sessions WHERE device=? AND login<>? AND login<>\'password\'').run(auth,login)
   for(const [k,v] of tickets)if(v.device===auth&&v.login!==login)tickets.delete(k)
  }
  const put=sql('INSERT INTO events(owner,id,day,job,label,pay,quantity,seconds,sessionStart,clock,fish) VALUES(?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT(owner,id) DO UPDATE SET fish=coalesce(excluded.fish,events.fish),pay=CASE WHEN excluded.fish IS NULL AND events.fish IS NOT NULL THEN events.pay ELSE excluded.pay END,label=excluded.label,quantity=excluded.quantity,seconds=excluded.seconds,sessionStart=coalesce(excluded.sessionStart,events.sessionStart),clock=coalesce(excluded.clock,events.clock)')

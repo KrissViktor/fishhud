@@ -548,8 +548,10 @@ function filterPlayers(){
  for(const b of document.querySelectorAll('.member'))b.parentElement.hidden=!!(q&&b.dataset.owner&&!display(+b.dataset.owner).toLowerCase().includes(q))
 }
 el('search').oninput=filterPlayers
+const explorer=serverExplorer()
 const pages=document.querySelectorAll('#pages button')
 function showPage(id){
+ if(id==='external')explorer.open()
  for(const b of pages){
   const active=b.dataset.page===id
   b.classList.toggle('active',active)
@@ -594,6 +596,23 @@ el('logout').onclick=async()=>{
   location.replace('/')
  }catch{alert('Не удалось выйти. Проверьте соединение и повторите попытку.')}
 }
+function credentials(form,setup){
+ form.onsubmit=async e=>{
+  e.preventDefault()
+  const {number,password,confirm}=Object.fromEntries(new FormData(form))
+  const msg=form.querySelector('output'),submit=form.querySelector('button')
+  if(setup&&password!==confirm){msg.textContent='Пароли не совпадают';return}
+  submit.disabled=true
+  try{
+   const r=await fetch(setup?'/password/set':'/password',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({number,password})})
+   if(r.ok){location.replace('/');return}
+   msg.textContent=r.status===429?'Слишком много попыток. Повторите через 5 минут.':setup?'Откройте сайт заново через HUD. Возможно, пароль уже задан.':'Проверьте статик и пароль. Для первого входа откройте сайт через HUD.'
+  }catch{msg.textContent='Нет связи с сайтом'}
+  finally{submit.disabled=false}
+ }
+}
+credentials(el('signIn'),false)
+credentials(el('createPass'),true)
 async function poll(){
  try{
   if(location.hash){
@@ -605,6 +624,7 @@ async function poll(){
   if(!response.ok)throw Error()
   const next=await response.json()
   if(next.viewer!==data?.viewer){
+   if(next.setup){el('createPass').elements.number.value=next.setup;el('firstPass').showModal()}
    el('player').value=next.viewer
    car=''
   }
@@ -613,7 +633,7 @@ async function poll(){
   el('logout').hidden=false;el('content').hidden=false;el('locked').hidden=true;el('status').textContent='●  Подключено'
  }catch{
   if(data){el('status').textContent='Нет связи · повтор через 10 с';return}
-  el('logout').hidden=true
+  explorer.clear();el('firstPass').close();el('createPass').reset();el('logout').hidden=true
   renderRequests([]);el('result').textContent='';data=null;el('player').value='';el('profile').textContent='История по дням';el('modal').close();fishDialog.close();marketKey='';el('photo').removeAttribute('src')
   delete el('atlasPlayer').dataset.key
   for(const k of ['clients','species','recordsFish','atlasPlayer','earnings','earningBars','earningHint','stats','members','tabs','cars','history','board','online','player','market','movement'])el(k).replaceChildren()
@@ -622,3 +642,123 @@ async function poll(){
 }
 poll()
 
+function serverExplorer(){
+ const types={items:'Предметы',vehicles:'Транспорт',clothes:'Одежда',houses:'Дома',apartments:'Квартиры',offices:'Офисы',warehouses:'Склады',mansions:'Особняки',multipurpose:'ПСН',captures:'Капты','rating-organizations':'Организации'}
+ const view=el('feedView'),body=el('feedBody'),query=el('feedQuery'),sort=el('feedSort'),list=el('feedList'),more=el('feedMore'),status=el('feedStatus')
+ const fmt=x=>Number(x).toLocaleString('ru-RU'),price=x=>x==null?'—':'$'+fmt(x)
+ const time=t=>new Date(t).toLocaleString('ru-RU',{dateStyle:'short',timeStyle:'medium'})
+ const family=r=>r.familyName||'Свободно'
+ let kind='items',rows=[],limit=30,version=0,stamp='',ranking,market
+ async function read(path){
+  const res=await fetch('/external/'+path)
+  if(!res.ok)throw Error()
+  return res.json()
+ }
+ function paint(){
+  list.replaceChildren()
+  const term=query.value.trim().toLowerCase()
+  const filtered=rows.filter(r=>[r.name,r.id,r.familyName,r.tag,r.familyTag,r.model].join(' ').toLowerCase().includes(term))
+  filtered.sort((a,b)=>sort.value==='name'?a.name.localeCompare(b.name,'ru',{numeric:true}):sort.value==='rank'?a.rank-b.rank:(b[sort.value]||0)-(a[sort.value]||0))
+  status.textContent=stamp+'  ·  Найдено '+fmt(filtered.length)
+  for(const r of filtered.slice(0,limit)){
+   const btn=add(list,'button')
+   add(btn,'b',r.name)
+   add(btn,'span',market?'Продано '+fmt(r.soldCount):ranking?'Влияние '+fmt(r.influence):'Зона №'+r.zoneId)
+   add(btn,'em',market?r.soldCount?price(r.averagePrice):'Нет продаж':ranking?'№ '+r.rank:family(r))
+   add(btn,'span','›')
+   btn.onclick=()=>details(r)
+  }
+  more.hidden=limit>=filtered.length
+ }
+ async function load(type){
+  const seq=++version
+  if(type!==kind||!sort.length){
+   kind=type;query.value='';limit=30;rows=[];sort.replaceChildren();list.replaceChildren();more.hidden=true
+   ranking=kind==='rating-organizations'
+   market=!ranking&&!['mansions','captures','multipurpose'].includes(kind)
+   const opts=market?{soldCount:'По продажам',averagePrice:'Сначала дорогие'}:ranking?{rank:'По месту'}:{controlStartTime:'Смена владельца'}
+   for(const [key,label] of Object.entries({...opts,name:'По названию'}))sort.add(new Option(label,key))
+   for(const btn of el('feedNav').children)btn.classList.toggle('selected',btn.dataset.type===kind)
+   status.textContent='Загрузка…'
+  }
+  try{
+   const result=await read(kind)
+   if(seq!==version)return
+   rows=result.rows
+   stamp=(result.status?.error?'Сбой обновления · ':'')+(result.status?.success?'Проверено '+time(result.status.success):'Ожидаем первую загрузку')
+   paint()
+  }catch{if(seq===version)status.textContent='Не удалось обновить данные'}
+ }
+ async function details(r){
+  body.replaceChildren()
+  add(body,'small','RU9  /  '+types[kind].toUpperCase()+'  /  '+r.id)
+  add(body,'h2',r.name)
+  const grid=add(body,'div','','metrics')
+  const metrics=market?{'Средняя цена':price(r.averagePrice),'Минимум':price(r.minPrice),'Максимум':price(r.maxPrice),'Продано':fmt(r.soldCount)}:ranking?{'Место':'№ '+r.rank,'Ранее':String(r.prevRank??'—'),'Влияние':fmt(r.influence)}:{'Семья':family(r),'Контроль с':r.controlStartTime?time(r.controlStartTime):'—'}
+  for(const [label,value] of Object.entries(metrics)){
+   const cell=add(grid,'div','','metric')
+   add(cell,'span',label);add(cell,'b',market&&!r.soldCount&&label!=='Продано'?'—':value)
+  }
+  const content=add(body,'div')
+  view.showModal();view.scrollTop=0
+  try{
+   const {rows:h}=await read(kind+'?id='+encodeURIComponent(r.id))
+   if(market){
+    add(content,'h3','Средняя цена')
+    const points=h.filter(a=>a.soldCount>0&&Number.isFinite(a.averagePrice)).reverse()
+    if(points.length>=2)chart(content,points)
+    else add(content,'p','График появится после двух наблюдений с продажами.')
+   }
+   add(content,'h3',market?'История рынка':ranking?'История рейтинга':'История владения')
+   add(content,'p','Время наблюдения по местному времени · до 500 последних записей')
+   for(const [i,x] of h.entries()){
+    const prev=h[i+1]
+    if(!market&&!ranking&&prev&&prev.familyId===x.familyId&&prev.controlStartTime===x.controlStartTime)continue
+    const line=add(content,'div','','observation')
+    add(line,'span',time(x.at))
+    add(line,'b',market?x.soldCount?price(x.averagePrice)+' · продано '+fmt(x.soldCount):'Нет продаж':ranking?'№ '+x.rank+' · влияние '+fmt(x.influence):(prev?family(prev)+' → ':'')+family(x))
+   }
+  }catch{add(content,'p','Не удалось загрузить историю')}
+ }
+ function chart(parent,points){
+  const svg=document.createElementNS('http://www.w3.org/2000/svg','svg')
+  svg.setAttribute('viewBox','0 0 640 220');parent.append(svg)
+  function draw(tag,attrs,label){
+   const n=document.createElementNS(svg.namespaceURI,tag)
+   for(const [key,val] of Object.entries(attrs))n.setAttribute(key,val)
+   if(label)n.textContent=label
+   svg.append(n);return n
+  }
+  const values=points.map(p=>p.averagePrice),min=Math.min(...values),max=Math.max(...values)
+  const first=points[0].at,last=points.at(-1).at
+  const xy=points.map(p=>[12+616*(p.at-first)/(last-first||1),min===max?105:178-140*(p.averagePrice-min)/(max-min)])
+  for(const y of [38,108,178])draw('path',{d:'M12 '+y+'H628',stroke:'#424242'})
+  draw('text',{x:12,y:18,fill:'white'},price(min)+' — '+price(max))
+  draw('text',{x:12,y:210,fill:'#ccc'},time(first))
+  draw('text',{x:628,y:210,fill:'#ccc','text-anchor':'end'},time(last))
+  let d='M'+xy[0]
+  xy.slice(1).forEach(([x,y],i)=>{
+   const [a,b]=xy[i],m=(x+a)/2
+   d+=' C'+m+' '+b+' '+m+' '+y+' '+x+' '+y
+  })
+  draw('path',{d,fill:'none',stroke:'#ff5083','stroke-width':3})
+  const cursor=draw('circle',{r:5,fill:'white',stroke:'#ff5083','stroke-width':3})
+  const hint=add(parent,'p')
+  function show(i){
+   cursor.setAttribute('cx',xy[i][0]);cursor.setAttribute('cy',xy[i][1])
+   hint.textContent=time(points[i].at)+'  ·  '+price(values[i])
+  }
+  show(points.length-1)
+  svg.onpointermove=e=>{
+   const rect=svg.getBoundingClientRect(),x=(e.clientX-rect.left)*640/rect.width
+   show(xy.reduce((best,p,i)=>Math.abs(p[0]-x)<Math.abs(xy[best][0]-x)?i:best,0))
+  }
+ }
+ for(const [type,label] of Object.entries(types)){
+  const btn=add(el('feedNav'),'button',label);btn.dataset.type=type;btn.onclick=()=>load(type)
+ }
+ more.onclick=()=>{limit+=30;paint()}
+ query.oninput=sort.onchange=()=>{limit=30;paint()}
+ setInterval(()=>{if(data&&!el('external').hidden&&!view.open&&!document.hidden)load(kind)},180000)
+ return {open:()=>load(kind),clear(){version++;rows=[];view.close();body.replaceChildren();list.replaceChildren();sort.replaceChildren();query.value='';status.textContent=''}}
+}
