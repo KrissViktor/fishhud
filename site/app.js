@@ -728,6 +728,14 @@ async function poll(){
 poll()
 
 function serverExplorer(){
+ const gender=el('clothesGender')
+ function clothing(parent,r){
+  const meta=add(parent,'span','','clothesMeta')
+  const code=String(r.gender)
+  const tag=add(meta,'span',code==='0'?'Мужская':code==='1'?'Женская':'Пол не указан','genderTag')
+  tag.dataset.gender=code
+  add(meta,'span','ID '+r.id)
+ }
  const types={items:'Предметы',vehicles:'Транспорт',clothes:'Одежда',houses:'Дома',apartments:'Квартиры',offices:'Офисы',warehouses:'Склады',mansions:'Особняки',multipurpose:'ПСН',captures:'Капты','rating-organizations':'Организации'}
  const view=el('feedView'),body=el('feedBody'),query=el('feedQuery'),sort=el('feedSort'),list=el('feedList'),more=el('feedMore'),status=el('feedStatus')
  const fmt=x=>Number(x).toLocaleString('ru-RU'),price=x=>x==null?'—':'$'+fmt(x)
@@ -742,12 +750,13 @@ function serverExplorer(){
  function paint(){
   list.replaceChildren()
   const term=query.value.trim().toLowerCase()
-  const filtered=rows.filter(r=>[r.name,r.id,r.familyName,r.tag,r.familyTag,r.model,r.real].join(' ').toLowerCase().includes(term))
+  const filtered=rows.filter(r=>(kind!=='clothes'||!gender.value||String(r.gender)===gender.value)&&[r.name,r.id,r.familyName,r.tag,r.familyTag,r.model,r.real].join(' ').toLowerCase().includes(term))
   filtered.sort((a,b)=>sort.value==='name'?a.name.localeCompare(b.name,'ru',{numeric:true}):sort.value==='rank'?a.rank-b.rank:(b[sort.value]||0)-(a[sort.value]||0))
   status.textContent=stamp+'  ·  Найдено '+fmt(filtered.length)
   for(const r of filtered.slice(0,limit)){
    const btn=add(list,'button')
    const title=add(btn,'b',r.name)
+   if(kind==='clothes')clothing(title,r)
    if(r.real&&r.real!==r.name)add(title,'span',r.real,'realName')
    add(btn,'span',market?'Продано '+fmt(r.soldCount):ranking?'Влияние '+fmt(r.influence):'Зона №'+r.zoneId)
    add(btn,'em',market?r.soldCount?price(r.averagePrice):'Нет продаж':ranking?'№ '+r.rank:family(r))
@@ -759,6 +768,7 @@ function serverExplorer(){
  async function load(type){
   const seq=++version
   if(type!==kind||!sort.length){
+   gender.hidden=type!=='clothes';gender.value=''
    kind=type;query.value='';limit=30;rows=[];sort.replaceChildren();list.replaceChildren();more.hidden=true
    ranking=kind==='rating-organizations'
    market=!ranking&&!['mansions','captures','multipurpose'].includes(kind)
@@ -777,8 +787,9 @@ function serverExplorer(){
  }
  async function details(r){
   body.replaceChildren()
-  add(body,'small','RU9  /  '+types[kind].toUpperCase()+'  /  '+r.id)
+  add(body,'small','RU9  /  '+types[kind].toUpperCase()+(kind==='clothes'?'':'  /  '+r.id))
   add(body,'h2',r.name)
+  if(kind==='clothes')clothing(body,r)
   if(r.real&&r.real!==r.name)add(body,'p',r.real)
   const grid=add(body,'div','','metrics')
   const metrics=market?{'Средняя цена':price(r.averagePrice),'Минимум':price(r.minPrice),'Максимум':price(r.maxPrice),'Продано':fmt(r.soldCount)}:ranking?{'Место':'№ '+r.rank,'Ранее':String(r.prevRank??'—'),'Влияние':fmt(r.influence)}:{'Семья':family(r),'Контроль с':r.controlStartTime?time(r.controlStartTime):'—'}
@@ -846,7 +857,7 @@ function serverExplorer(){
   const btn=add(el('feedNav').children[group],'button',label);btn.dataset.type=type;btn.onclick=()=>load(type)
  }
  more.onclick=()=>{limit+=30;paint()}
- query.oninput=sort.onchange=()=>{limit=30;paint()}
+ gender.onchange=query.oninput=sort.onchange=()=>{limit=30;paint()}
  setInterval(()=>{if(data&&!el('external').hidden&&!view.open&&!document.hidden)load(kind)},180000)
  return {open:()=>load(kind),clear(){version++;rows=[];view.close();body.replaceChildren();list.replaceChildren();sort.replaceChildren();query.value='';status.textContent=''}}
 }

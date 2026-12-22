@@ -257,6 +257,14 @@ footer .majesticLink{color:#eee;text-decoration:underline;text-underline-offset:
  .logHeading span{grid-row:2;grid-column:2/-1}
  .logHeading b{grid-column:3;grid-row:1}
 }
+
+#clothesGender[hidden]{display:none}
+#feedList .clothesMeta,#feedBody .clothesMeta{display:flex;align-items:center;gap:7px;flex-wrap:wrap;font-size:12px;font-weight:400;color:#bbb;margin-top:6px}
+#feedList .genderTag,#feedBody .genderTag{font-weight:600;background:#37373d;color:#eee;border-radius:6px;padding:2px 7px}
+#feedList .genderTag[data-gender="1"],#feedBody .genderTag[data-gender="1"]{background:#452534;color:#ffacc5}
+#feedList .genderTag[data-gender="0"],#feedBody .genderTag[data-gender="0"]{background:#24354a;color:#b1d6ff}
+#feedBody .clothesMeta{margin-bottom:16px}
+@media(max-width:680px){#external .filters:has(#clothesGender:not([hidden])) input{flex:1 0 100%}#external .filters select{min-width:0;flex:1}}
 </style>
 <dialog id="firstPass"><h2>Создайте пароль</h2><p>В следующий раз можно войти без оверлея.</p><form class="credentials" id="createPass"><label>Статик<input readonly name="number" autocomplete="username" inputmode="numeric" pattern="[0-9]{1,12}" required></label>
 <label id="currentLabel">Текущий пароль<input name="current" type="password" autocomplete="current-password" maxlength="128" required></label><label>Новый пароль<input name="password" type="password" autocomplete="new-password" placeholder="От 8 символов" minlength="8" maxlength="128" required></label><label>Повторите пароль<input name="confirm" type="password" autocomplete="new-password" required></label><button>Сохранить пароль</button><output role="alert"></output></form><button id="forgot" type="button">Забыли пароль?</button><p hidden id="recoveryHelp">В трее нажмите правой кнопкой на HUD → «Открыть сайт». В новой вкладке в течение 10 минут выберите «Сменить пароль» → «Забыли пароль?».</p><form method="dialog"><button>Закрыть</button></form></dialog><main><header><div class="brand"><small>KrissViktor for</small><b><a class="majesticLink" href="https://majestic-rp.ru/" rel="noreferrer">Majestic</a> - <i>HUD</i></b></div><div><span id="status">Проверка доступа…</span> <button hidden id="managePass">Пароль</button> <button id="logout" hidden>Выйти</button></div></header>
@@ -278,7 +286,7 @@ footer .majesticLink{color:#eee;text-decoration:underline;text-underline-offset:
 <section id="external" hidden>
 <article><small>LAS VEGAS &nbsp; / &nbsp; RU9</small><h2>Экономика и территории</h2>
 <nav id="feedNav" aria-label="Данные сервера"><div><small>Маркетплейс</small></div><div><small>Недвижимость</small></div><div><small>Влияние</small></div></nav>
-<div class="filters"><input type="search" id="feedQuery" placeholder="Поиск по названию или ID" aria-label="Поиск"><select id="feedSort" aria-label="Сортировка"></select></div>
+<div class="filters"><input type="search" id="feedQuery" placeholder="Поиск по названию или ID" aria-label="Поиск"><select id="clothesGender" hidden aria-label="Пол персонажа"><option value="">Вся одежда</option><option value="0">Мужская</option><option value="1">Женская</option></select><select id="feedSort" aria-label="Сортировка"></select></div>
 <p id="feedStatus" role="status"></p><div id="feedList"></div><button id="feedMore" hidden>Показать ещё</button></article>
 </section>
 <dialog id="feedView"><form method="dialog"><button aria-label="Закрыть">×</button></form><div id="feedBody"></div></dialog>
