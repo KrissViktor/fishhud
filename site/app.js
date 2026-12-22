@@ -664,7 +664,7 @@ async function poll(){
   el('logout').hidden=false;el('content').hidden=false;el('locked').hidden=true;el('status').textContent='●  Подключено'
  }catch{
   if(data){el('status').textContent='Нет связи · повтор через 10 с';return}
-  el('auditRows').replaceChildren();el('auditStats').replaceChildren();auditSeq++;el('auditSearch').value=''
+  el('ipDialog').close();el('ipHistory').replaceChildren();el('auditRows').replaceChildren();el('auditStats').replaceChildren();auditSeq++;el('auditSearch').value=''
   el('managePass').hidden=true;explorer.clear();el('firstPass').close();el('createPass').reset();el('logout').hidden=true
   renderRequests([]);el('result').textContent='';data=null;el('player').value='';el('profile').textContent='История по дням';el('modal').close();fishDialog.close();marketKey='';el('photo').removeAttribute('src')
   delete el('atlasPlayer').dataset.key
@@ -823,6 +823,12 @@ async function auditView(before=0){
    add(head,'b',a.number?(failed?'Введён ':a.nick?a.nick+' · ':'')+'#'+a.number:'Гость')
    add(head,'span',a.action)
    add(head,'strong',failed?'Ошибка '+a.status:'Успешно',failed?'failed':'passed')
+   if(a.ip){
+    const location=add(head,'div','','auditLocation')
+    const ip=add(location,'button',a.ip)
+    ip.onclick=e=>{e.preventDefault();e.stopPropagation();ipHistory(a)}
+    add(location,'span',[a.country,a.city].filter(Boolean).join(' · ')||'Геолокация недоступна')
+   }
    const details=add(line,'div','','auditDetail')
    add(details,'span',a.agent+' · '+(a.device||'—'))
    add(details,'span','Способ входа · '+(a.via||'—'))
@@ -838,3 +844,39 @@ async function auditView(before=0){
 }
 el('refreshAudit').onclick=el('auditDays').onchange=el('auditType').onchange=()=>auditView()
 el('auditSearch').oninput=()=>{clearTimeout(auditDelay);auditDelay=setTimeout(()=>auditView(),300)}
+async function ipHistory(event){
+ const dialog=el('ipDialog'),box=el('ipHistory')
+ box.replaceChildren()
+ add(box,'small','ПОДТВЕРЖДЁННЫЕ ВХОДЫ · 90 ДНЕЙ')
+ add(box,'h2',event.ip)
+ add(box,'p',[event.country,event.city].filter(Boolean).join(' · ')||'Местоположение неизвестно')
+ const result=add(box,'div','Загрузка…')
+ dialog.showModal();dialog.scrollTop=0
+ try{
+  const response=await fetch('/audit?ip='+encodeURIComponent(event.ip))
+  if(!response.ok)throw Error()
+  const {rows}=await response.json()
+  if(!data?.canIssue)return
+  const groups=new Map()
+  for(const entry of rows){
+   if(!groups.has(entry.number))groups.set(entry.number,[])
+   groups.get(entry.number).push(entry)
+  }
+  result.textContent='Статиков · '+groups.size+'   /   Входов · '+rows.length
+  if(!rows.length)add(result,'p','Подтверждённых входов с этого адреса пока нет.')
+  for(const [number,entries] of groups){
+   const section=add(result,'details'),summary=add(section,'summary')
+   const latest=entries[0]
+   add(summary,'b','#'+number+'  '+(latest.nick||''))
+   add(summary,'span','Входов · '+entries.length)
+   add(summary,'time','Последний · '+new Date(latest.at).toLocaleString('ru-RU'))
+   section.open=groups.size===1
+   for(const entry of entries){
+    const row=add(section,'div','','observation')
+    add(row,'time',new Date(entry.at).toLocaleString('ru-RU'))
+    add(row,'span',entry.action+(entry.nick&&entry.nick!==latest.nick?' · '+entry.nick:''))
+   }
+  }
+  add(result,'p','Один адрес может использоваться несколькими людьми. Время указано по вашему часовому поясу.')
+ }catch{result.textContent='Не удалось загрузить историю входов.'}
+}

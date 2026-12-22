@@ -1,3 +1,26 @@
+import {isIP} from 'node:net'
+import {createRequire} from 'node:module'
+import {existsSync} from 'node:fs'
+const geoRoot='/data/geo/node_modules/'
+const regions=new Intl.DisplayNames(['ru'],{type:'region'})
+const databases={}
+if(existsSync(geoRoot+'mmdb-lib')){
+ try{
+  const {Reader}=createRequire(import.meta.url)(geoRoot+'mmdb-lib')
+  for(const version of [4,6])databases[version]=new Reader(readFileSync(geoRoot+'@ip-location-db/dbip-city-mmdb/dbip-city-ipv'+version+'.mmdb'))
+ }catch{console.error('GeoIP database unavailable')}
+}
+function locationFor(req){
+ const peer=req.socket.remoteAddress
+ const forwarded=req.headers['x-forwarded-for']?.split(',').at(-1).trim()
+ const address=secure&&peer==='127.0.0.1'&&forwarded?forwarded:peer
+ if(!isIP(address))return [null,null,null]
+ const ip=address.startsWith('::ffff:')&&isIP(address.slice(7))===4?address.slice(7):address
+ try{
+  const record=databases[isIP(ip)]?.get(ip)
+  return [ip,record?.country_code?regions.of(record.country_code):null,record?.city||null]
+ }catch{return [ip,null,null]}
+}
 import {startFeed} from './ext.mjs'
 import {promisify} from 'node:util'
 import {scrypt,timingSafeEqual} from 'node:crypto'
@@ -96,9 +119,10 @@ db.exec("CREATE TABLE IF NOT EXISTS hud_sync(device TEXT PRIMARY KEY REFERENCES 
 const issuer=id=>admin(id)&&sql('SELECT staticId FROM owners WHERE id=?').get(id)?.staticId==='276490'
 db.exec('CREATE TABLE IF NOT EXISTS passwords(owner INTEGER PRIMARY KEY REFERENCES owners ON DELETE CASCADE,salt TEXT,secret TEXT)')
 db.exec('CREATE TABLE IF NOT EXISTS audit(id INTEGER PRIMARY KEY,at INTEGER,action TEXT,number TEXT,status INTEGER,agent TEXT,hadCookie INTEGER);CREATE INDEX IF NOT EXISTS audit_time ON audit(at)')
-for(const field of ['visitor','cookies','nick','via','device']){
+for(const field of ['visitor','cookies','nick','via','device','ip','country','city']){
  if(!sql('PRAGMA table_info(audit)').all().some(c=>c.name===field))db.exec('ALTER TABLE audit ADD COLUMN '+field+' TEXT')
 }
+db.exec('CREATE INDEX IF NOT EXISTS audit_ip ON audit(ip,at)')
 db.function('audit_lower',value=>value.toLowerCase())
 const actions={'/visit':'Визитка','/password':'Вход по паролю','/login':'Вход через HUD','/logout':'Выход','/password/change':'Смена пароля','/password/set':'Создание пароля','/password/reset':'Восстановление','/decide':'Решение по заявке','/revoke':'Отзыв доступа'}
 function logAccess(req,code){
@@ -116,7 +140,7 @@ function logAccess(req,code){
  const cookies=[...new Set(raw.split(';').map(pair=>pair.trim().split('=')[0]).filter(Boolean).map(k=>['hud','hud_visit'].includes(k)?k+'=----':'прочие=----'))].join('; ')
  const action=visit&&account?'Открытие кабинета':actions[req.url]
  const via=req.url==='/login'?'HUD':req.url==='/password'?'Пароль':req.via||null
- sql('INSERT INTO audit(at,action,number,status,agent,hadCookie,visitor,cookies,nick,via,device) VALUES(?,?,?,?,?,?,?,?,?,?,?)').run(Date.now(),action,number,code,agent,+!!req.hadCookie,visitor?digest(visitor).slice(0,12):null,cookies,nick||null,via,device)
+ sql('INSERT INTO audit(at,action,number,status,agent,hadCookie,visitor,cookies,nick,via,device,ip,country,city) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?)').run(Date.now(),action,number,code,agent,+!!req.hadCookie,visitor?digest(visitor).slice(0,12):null,cookies,nick||null,via,device,...locationFor(req))
 }
 setInterval(()=>sql('DELETE FROM audit WHERE at<?').run(Date.now()-90*day),3600000).unref()
 const setup=new Map(), attempts=new Map()
@@ -283,13 +307,19 @@ const server=createServer(async(req,res)=>{
   if(path==='/audit'||path.startsWith('/audit?')){
    if(!issuer(session.id))return send(403)
    const params=new URL(path,origin).searchParams
+   if(params.has('ip')){
+    const ip=params.get('ip')
+    if(!isIP(ip))return send(400)
+    const rows=sql("SELECT number,nick,at,action FROM audit WHERE ip=? AND at>=? AND status=200 AND number IS NOT NULL AND action IN ('Вход через HUD','Вход по паролю') ORDER BY at DESC,id DESC").all(ip,Date.now()-90*day)
+    return send(200,{rows})
+   }
    const before=Number(params.get('before'))||Number.MAX_SAFE_INTEGER
    const days=[1,7,30,90].includes(+params.get('days'))?+params.get('days'):90
    const since=Date.now()-day*days
    const filter=params.get('type')||''
    const term=(params.get('q')||'').trim().slice(0,80).toLowerCase()
    const where=({home:"action='Визитка'",account:"action='Открытие кабинета'",hud:"action='Вход через HUD' AND status=200",pass:"action='Вход по паролю' AND status=200",error:"status>=400"})[filter]
-   const query='SELECT * FROM audit WHERE at>=? AND id<?'+(typeof where==='string'?' AND '+where:'')+" AND instr(audit_lower(coalesce(number,'')||' '||coalesce(nick,'')||' '||coalesce(visitor,'')||' '||agent||' '||action||' '||status),?)>0 ORDER BY id DESC LIMIT 101"
+   const query='SELECT * FROM audit WHERE at>=? AND id<?'+(typeof where==='string'?' AND '+where:'')+" AND instr(audit_lower(coalesce(number,'')||' '||coalesce(nick,'')||' '||coalesce(visitor,'')||' '||coalesce(ip,'')||' '||coalesce(country,'')||' '||coalesce(city,'')||' '||agent||' '||action||' '||status),?)>0 ORDER BY id DESC LIMIT 101"
    return send(200,{totals:sql('SELECT action,status,count(*) n FROM audit WHERE at>=? GROUP BY action,status').all(since),
     size:sql('PRAGMA page_count').get().page_count*sql('PRAGMA page_size').get().page_size,
     sessions:sql('SELECT count(*) n FROM browser_sessions WHERE expires>?').get(Date.now()).n,

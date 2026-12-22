@@ -222,6 +222,14 @@ footer .majesticLink{color:#eee;text-decoration:underline;text-underline-offset:
 #auditRows details[open] time:before{content:'⌄  '}
 .auditDetail{grid-template-columns:1fr 1fr;color:#ddd}.passed{color:#72dfb8}.failed{color:#ff7497}
 @media(max-width:750px){#auditRows summary,.auditDetail{grid-template-columns:1fr 1fr;font-size:13px}}
+
+.auditLocation{grid-column:1/-1;display:flex;gap:12px;align-items:center;flex-wrap:wrap;color:#ccc}
+.auditLocation button{color:#ff81a7;padding:5px 10px;font:14px monospace;white-space:normal;overflow-wrap:anywhere;max-width:100%}
+#ipDialog{width:min(94vw,700px);padding:clamp(16px,3vw,30px);color:white;background:#191919;max-height:85dvh;border:1px solid #444;border-radius:20px;overflow-wrap:anywhere}
+#ipDialog form{float:right}#ipDialog small{color:#ff709c}#ipDialog p,#ipDialog time{color:#ccc}
+#ipDialog details{margin-top:12px;border:1px solid #404040;border-radius:12px;padding:12px}
+#ipDialog summary{cursor:pointer}#ipDialog summary span{float:right;color:#ff81a7}
+#ipDialog summary time{display:block;font-size:14px}
 </style>
 <dialog id="firstPass"><h2>Создайте пароль</h2><p>В следующий раз можно войти без оверлея.</p><form class="credentials" id="createPass"><label>Статик<input readonly name="number" autocomplete="username" inputmode="numeric" pattern="[0-9]{1,12}" required></label>
 <label id="currentLabel">Текущий пароль<input name="current" type="password" autocomplete="current-password" maxlength="128" required></label><label>Новый пароль<input name="password" type="password" autocomplete="new-password" placeholder="От 8 символов" minlength="8" maxlength="128" required></label><label>Повторите пароль<input name="confirm" type="password" autocomplete="new-password" required></label><button>Сохранить пароль</button><output role="alert"></output></form><button id="forgot" type="button">Забыли пароль?</button><p hidden id="recoveryHelp">В трее нажмите правой кнопкой на HUD → «Открыть сайт». В новой вкладке в течение 10 минут выберите «Сменить пароль» → «Забыли пароль?».</p><form method="dialog"><button>Закрыть</button></form></dialog><main><header><div class="brand"><small>KrissViktor for</small><b><a class="majesticLink" href="https://majestic-rp.ru/" rel="noreferrer">Majestic</a> - <i>HUD</i></b></div><div><span id="status">Проверка доступа…</span> <button hidden id="managePass">Пароль</button> <button id="logout" hidden>Выйти</button></div></header>
@@ -275,7 +283,9 @@ footer .majesticLink{color:#eee;text-decoration:underline;text-underline-offset:
 <div id="auditStats" class="metrics"></div>
 <h3>Журнал доступа</h3><p>Открытия страниц считаются отдельно от входов. Раскройте событие и нажмите на сеанс браузера, чтобы увидеть его историю. Гость может пользоваться общим устройством.</p>
 <nav><select id="auditType" aria-label="Событие"><option value="">Все события</option><option value="home">Визитка</option><option value="account">Кабинет</option><option value="pass">Вход по паролю</option><option value="hud">Вход через HUD</option><option value="error">Ошибки</option></select>
-<input id="auditSearch" type="search" placeholder="Ник, статик, сеанс, браузер" aria-label="Поиск по журналу"> <button id="refreshAudit">Обновить</button></nav>
+<input id="auditSearch" type="search" placeholder="Ник, статик, IP, страна, город" aria-label="Поиск по журналу"> <button id="refreshAudit">Обновить</button></nav>
+<p>Нажмите IP, чтобы посмотреть входы за 90 дней. Страна и город определяются приблизительно по <a href="https://db-ip.com/" target="_blank" rel="noreferrer">DB-IP</a>.</p>
+<dialog id="ipDialog"><form method="dialog"><button aria-label="Закрыть">×</button></form><div id="ipHistory"></div></dialog>
 <div id="auditRows"></div><button hidden id="auditMore">Ещё события</button></article>
 <h1>Доступ к оверлею</h1><h2>Синхронизация HUD</h2>
 <p>Последняя успешная синхронизация по каждому ПК. Версия видна начиная с HUD 6.3.9.</p><div id="clients"></div><h2>Регистрация</h2>
