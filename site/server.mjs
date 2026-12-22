@@ -21,7 +21,7 @@ function locationFor(req){
   return [ip,record?.country_code?regions.of(record.country_code):null,record?.city||null]
  }catch{return [ip,null,null]}
 }
-import {startFeed} from './ext.mjs'
+import {startFeed,lotSize} from './ext.mjs'
 import {promisify} from 'node:util'
 import {scrypt,timingSafeEqual} from 'node:crypto'
 import {createServer} from 'node:http'
@@ -426,6 +426,7 @@ const server=createServer(async(req,res)=>{
     quotes.push({...row,kind:'wiki'})
    }
   }
+  for(const q of quotes)if(q.kind==='items')q.lotSize=lotSize(q.id)
   return send(200,quotes)
  }
  if(path==='/check-static'){

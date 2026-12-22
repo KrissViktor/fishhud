@@ -778,6 +778,14 @@ function serverExplorer(){
   if(!res.ok)throw Error()
   return res.json()
  }
+ function lotLabel(r){
+  if(!(r.lotSize>1))return ''
+  const weight=r.lotSize===1000
+  const label=weight?'За 1 кг':'Пачка · '+r.lotSize+' шт.'
+  if(!r.soldCount||!r.averagePrice)return label
+  const unit=(r.averagePrice/r.lotSize).toLocaleString('ru-RU',{minimumFractionDigits:2,maximumFractionDigits:3})
+  return label+' · ≈ $'+unit+(weight?' / г':' / патрон')
+ }
  function paint(){
   list.replaceChildren()
   const term=query.value.trim().toLowerCase()
@@ -789,6 +797,7 @@ function serverExplorer(){
    const wrap=add(btn,'b','','product')
    preview(wrap,r)
    const title=add(wrap,'span',r.name,'productName')
+   if(kind==='items'&&r.lotSize>1)add(title,'span',lotLabel(r),'realName')
    if(kind==='clothes')clothing(title,r)
    if(r.real&&r.real!==r.name)add(title,'span',r.real,'realName')
    add(btn,'span',market?'Продано '+fmt(r.soldCount):ranking?'Влияние '+fmt(r.influence):'Зона №'+r.zoneId)
@@ -834,18 +843,27 @@ function serverExplorer(){
    if(resourceSeq!==seq)return
    const byId=new Map(result.rows.map(r=>[String(r.id),r]))
    for(const quote of buyer)byId.set(quote.id,{...byId.get(quote.id),name:quote.name,id:quote.id,quote})
-   const items=[...byId.values()].filter(x=>tab==='ore'?/ руда$/i.test(x.name):x.quote&&!/ руда$/i.test(x.name)).sort((a,b)=>a.name.localeCompare(b.name,'ru'))
+   const items=[...byId.values()].filter(x=>tab==='ore'?/ руда$/i.test(x.name):x.quote&&!/ руда$/i.test(x.name)).sort((a,b)=>Number(!!b.quote)-Number(!!a.quote)||a.name.localeCompare(b.name,'ru'))
    info.textContent='Скупщик · цена с экрана за штуку, бонус игрока может отличаться. Маркет RU9 · средняя за штуку'+(result.status?.success?' · '+time(result.status.success):'')+(result.status?.error?' · сбой обновления':'')
    if(!items.length)add(grid,'p','Пока нет данных')
+   let previousGroup
    for(const r of items){
+    if(tab==='ore'&&previousGroup!==!!r.quote){
+     previousGroup=!!r.quote
+     const count=items.filter(x=>!!x.quote===previousGroup).length
+     add(grid,'h3',(previousGroup?'Скупщик и маркетплейс':'Только маркетплейс')+' · '+count,'oreGroup')
+    }
     const btn=add(grid,'button','','fishCard')
     add(btn,'strong',r.name)
     preview(btn,r,false,'items')
     if(r.quote){
      add(btn,'b','Скупщик '+(r.quote.cents?buyerPrice(r.quote.cents):'—'))
      add(btn,'small',r.quote.at?(r.quote.screenshot?'Снимок +31% · ':'')+time(r.quote.at):'Ещё не считано')
+    }else{
+     add(btn,'b',r.soldCount&&r.averagePrice>0?'Маркет ≈ '+buyerPrice(r.averagePrice):'Нет продаж','marketOnly')
+     add(btn,'small','Средняя за штуку')
     }
-    add(btn,'span',r.soldCount&&r.averagePrice>0?'Маркет ≈ '+buyerPrice(r.averagePrice):'Маркет · нет продаж','marketEstimate')
+    add(btn,'span',r.quote?(r.soldCount&&r.averagePrice>0?'Маркет ≈ '+buyerPrice(r.averagePrice):'Маркет · нет продаж'):'Скупщик не принимает',r.quote?'marketEstimate':'notAccepted')
     add(btn,'small','Продано '+fmt(r.soldCount||0))
     add(btn,'small','История цен  →')
     btn.onclick=()=>details(r,'items')
@@ -874,6 +892,7 @@ function serverExplorer(){
   if(kind==='clothes')clothing(body,r)
   if(r.real&&r.real!==r.name)add(body,'p',r.real)
   const grid=add(body,'div','','metrics')
+  if(kind==='items'&&r.lotSize>1)add(body,'p',lotLabel(r)+' · цены и график за '+(r.lotSize===1000?'килограмм':'пачку'),'marketEstimate')
   const metrics=market?{'Средняя цена':price(r.averagePrice),'Минимум':price(r.minPrice),'Максимум':price(r.maxPrice),'Продано':fmt(r.soldCount)}:ranking?{'Место':'№ '+r.rank,'Ранее':String(r.prevRank??'—'),'Влияние':fmt(r.influence)}:{'Семья':family(r),'Контроль с':r.controlStartTime?time(r.controlStartTime):'—'}
   for(const [label,value] of Object.entries(metrics)){
    const cell=add(grid,'div','','metric')

@@ -5,6 +5,12 @@ import {readFileSync,existsSync} from 'node:fs'
 const groups=['items','mansions','vehicles','multipurpose','captures','rating-organizations','houses','apartments','clothes','warehouses','offices']
 const keyFile='/data/majestic.key'
 
+const ammoSizes=new Map([[39,200],[172,200],[282,50],[37,50],[38,50],[253,50],[254,250],[171,30]])
+export function lotSize(id){
+ const n=Number(id)
+ if(n>=862&&n<=893||n>=1233&&n<=1245||n===1273||n===859||n>=599&&n<=604)return 1000
+ return ammoSizes.get(n)??1
+}
 export function startFeed(db){
  db.exec(`
  CREATE TABLE IF NOT EXISTS feed_status(kind TEXT PRIMARY KEY,checked INTEGER,success INTEGER,error TEXT);
@@ -44,6 +50,7 @@ export function startFeed(db){
   const status=sql('SELECT * FROM feed_status WHERE kind=?').get(kind)
   const rows=id?sql('SELECT * FROM feed_history WHERE kind=? AND id=? ORDER BY at DESC LIMIT 500').all(kind,id):sql('SELECT * FROM feed_now WHERE kind=?').all(kind)
   return {status,rows:rows.map(r=>{const row=JSON.parse(r.body)
+   if(kind==='items')row.lotSize=lotSize(r.id)
    if(kind==='vehicles'&&Object.hasOwn(vehicles,r.id)){row.real=row.name;row.name=vehicles[r.id]}
    const entry=kind==='clothes'&&lookup(r.id)
    if(entry){

@@ -285,8 +285,15 @@ footer .majesticLink{color:#eee;text-decoration:underline;text-underline-offset:
 #priceTabs button{flex:1;max-width:160px;background:#222;color:white;border:1px solid #444}
 #priceTabs button[aria-pressed=true]{background:#d41450;border-color:#ff3677}
 #materialGrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(205px,100%),1fr));gap:12px}
-#materialGrid .asset{width:100%;height:100%}
-#materialGrid b{font-size:22px;color:#ff709c}
+#materialGrid .oreGroup{grid-column:1/-1;margin:16px 0 2px;font-size:17px}
+#materialGrid .fishCard{grid-template-rows:2.6em 124px 32px 32px 22px 18px 20px;align-items:center;font-size:15px;line-height:1.25}
+#materialGrid .asset{width:100%;height:100%;box-sizing:border-box;padding:10px;grid-template:100% / 100%}
+#materialGrid .asset img{object-fit:contain;object-position:center}
+#materialGrid .notAccepted{font-size:13px;color:#bbb}
+#materialGrid b.marketOnly{color:#a9d8ff}
+#materialGrid .fishCard small{font-size:12px}
+#materialGrid .fishCard b{font-size:17px;white-space:nowrap;font-variant-numeric:tabular-nums}
+#materialGrid b{color:#ff709c}
 #materialGrid small,#materialInfo{color:#ccc}
 #materials[hidden],#fishPrices[hidden]{display:none}
 </style>

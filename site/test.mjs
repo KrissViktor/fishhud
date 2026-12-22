@@ -97,6 +97,8 @@ try{
  save(feedDb,'items',{itemStatistics:[{itemId:42,itemName:'Fish',averagePrice:200},{itemId:863,itemName:'Красноперка',averagePrice:340,soldCount:95},{itemId:865,itemName:'Плотва',averagePrice:440,soldCount:0}]})
  feedDb.close()
 
+ const {lotSize}=await import('./ext.mjs')
+ assert.deepEqual([39,172,282,37,38,253,254,171,864,1233,574,805,476].map(lotSize),[200,200,50,50,50,50,250,30,1000,1000,1,1,1])
  const buyerBatch={rows:[{id:'574',cents:5176},{id:'805',cents:69459}]}
  assert.equal((await post('/buyer',buyerBatch,'bad')).status,401)
  assert.equal((await post('/buyer',{rows:[...buyerBatch.rows,{id:'?',cents:100}]})).status,400)

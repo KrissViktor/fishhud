@@ -217,7 +217,7 @@ partial class Fish {
   public double? avg,low,high,prior;
   public long sold,at,buyerAt;
   public bool buyerItem;
-  public int buyerCents;
+  public int buyerCents,lotSize;
  }
  static volatile ItemQuote[] quotes=new ItemQuote[0];
  static DateTime nextQuotes,nextOrders,rankSeen,hoverAt;
@@ -516,6 +516,11 @@ partial class Fish {
    FieldOf(dealer,"spread").Text="Средняя цена / продажи";
   }else if(ok&&q.kind=="clothes")FieldOf(dealer,"spread").Text=SlotName(Slot(q))+"  ·  "+note;
   variants.Text=grouped?SlotPrices(matches):Alternatives(q,quotes);
+  if(ok&&q.kind=="items"&&q.lotSize>1){
+   bool weight=q.lotSize==1000;
+   FieldOf(dealer,"average").Text="$"+q.avg.Value.ToString("N2")+(weight?" / кг":" / "+q.lotSize+" шт.");
+   variants.Text="≈ $"+(q.avg.Value/q.lotSize).ToString("N3")+(weight?" / г":" / патрон");
+  }
   if(q!=null&&q.buyerItem){
    FieldOf(dealer,"average").Text=ok?"Маркет   "+Catch.Money(decimal.Round((decimal)q.avg.Value,2,MidpointRounding.AwayFromZero)):"Маркет · нет продаж";
    variants.Text=BuyerComparison(q);
@@ -614,6 +619,8 @@ partial class Fish {
   testAssist=true;
   try{
    ShowDealer(true);
+   DisplayQuote(new[]{new ItemQuote{kind="items",name="9x19mm",avg=340,sold=1,lotSize=50}});
+   if(!FieldOf(dealer,"variants").Text.Contains(6.8.ToString("N3")))throw new Exception("Ammo price");
    var ore=new ItemQuote{kind="items",name="Железная руда",buyerItem=true,buyerCents=5176,avg=60,sold=1};
    DisplayQuote(new[]{ore});
    if(!FieldOf(dealer,"variants").Text.Contains("Маркет выгоднее на "+Catch.Money(8.24m)))throw new Exception("Buyer market");
