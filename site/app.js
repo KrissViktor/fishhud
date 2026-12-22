@@ -815,7 +815,7 @@ function serverExplorer(){
   }catch{if(seq===version)status.textContent='Не удалось обновить данные'}
  }
  let selectedMarket='fish',resourceSeq=0
- const scrapIds=new Set(['798','799','800','801','802','803','804','805','806','807'])
+ const buyerPrice=cents=>'$'+(cents/100).toLocaleString('ru-RU',{minimumFractionDigits:2,maximumFractionDigits:2})
  async function resources(tab=selectedMarket){
   selectedMarket=tab
   const seq=++resourceSeq,grid=el('materialGrid'),info=el('materialInfo')
@@ -826,16 +826,22 @@ function serverExplorer(){
   grid.replaceChildren()
   info.textContent='Загружаем цены RU9…'
   try{
-   const result=await read('items')
+   const [result,buyer]=await Promise.all([read('items').catch(()=>({rows:[],status:{error:true}})),read('buyer')])
    if(resourceSeq!==seq)return
-   const items=result.rows.filter(x=>tab==='ore'?/ руда$/i.test(x.name):scrapIds.has(String(x.id))).sort((a,b)=>a.name.localeCompare(b.name,'ru'))
-   info.textContent='Маркетплейс RU9 · средняя цена за единицу'+(result.status?.success?' · '+time(result.status.success):'')+(tab==='scrap'?' · предварительный список':'')+(result.status?.error?' · сбой обновления':'')
+   const byId=new Map(result.rows.map(r=>[String(r.id),r]))
+   for(const quote of buyer)byId.set(quote.id,{...byId.get(quote.id),name:quote.name,id:quote.id,quote})
+   const items=[...byId.values()].filter(x=>tab==='ore'?/ руда$/i.test(x.name):x.quote&&!/ руда$/i.test(x.name)).sort((a,b)=>a.name.localeCompare(b.name,'ru'))
+   info.textContent='Скупщик · цена с экрана за штуку, бонус игрока может отличаться. Маркет RU9 · средняя за штуку'+(result.status?.success?' · '+time(result.status.success):'')+(result.status?.error?' · сбой обновления':'')
    if(!items.length)add(grid,'p','Пока нет данных')
    for(const r of items){
     const btn=add(grid,'button','','fishCard')
     add(btn,'strong',r.name)
     preview(btn,r,false,'items')
-    add(btn,'b',r.soldCount?price(r.averagePrice):'Нет продаж')
+    if(r.quote){
+     add(btn,'b','Скупщик '+(r.quote.cents?buyerPrice(r.quote.cents):'—'))
+     add(btn,'small',r.quote.at?time(r.quote.at):'Ещё не считано')
+    }
+    add(btn,'span','Маркет '+(r.soldCount?price(r.averagePrice):'—'))
     add(btn,'small','Продано '+fmt(r.soldCount||0))
     add(btn,'small','История цен  →')
     btn.onclick=()=>details(r,'items')
@@ -850,6 +856,17 @@ function serverExplorer(){
   add(body,'small','RU9  /  '+types[kind].toUpperCase()+(kind==='clothes'?'':'  /  '+r.id))
   add(body,'h2',r.name)
   preview(body,r,true,kind)
+  if(r.quote){
+   add(body,'h3','Скупщик')
+   add(body,'p',r.quote.at?buyerPrice(r.quote.cents)+' за шт. · проверено '+time(r.quote.at):'Откройте скупщика в игре и прокрутите список с включённой синхронизацией.')
+   if(r.quote.history.length>1){
+    const changes=add(body,'details')
+    add(changes,'summary','Последние изменения цены')
+    for(const p of r.quote.history)add(changes,'p',time(p.at)+' · '+buyerPrice(p.cents))
+   }
+   add(body,'h3','Маркетплейс')
+   if(r.averagePrice==null){add(body,'p','Нет данных');view.showModal();return}
+  }
   if(kind==='clothes')clothing(body,r)
   if(r.real&&r.real!==r.name)add(body,'p',r.real)
   const grid=add(body,'div','','metrics')

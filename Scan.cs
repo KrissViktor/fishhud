@@ -329,6 +329,7 @@ partial class Fish {
    var previous=current;
 
    bool? detectedPhone=null;
+   System.Collections.Generic.Dictionary<string,int> buyer=null;
    System.Collections.Generic.Dictionary<string,decimal> found=null;
    if(requested)cacheKey=null;
    if(requested)Get<System.Windows.Controls.TextBlock>(hud,"auto").Text="Откройте лавку продажи";
@@ -336,6 +337,9 @@ partial class Fish {
     using(var b=Capture(window)){
      if(b==null){RoadTrace("Нет нового кадра");return previous;}
      received=true;frameAt=DateTime.UtcNow;resolution=b.Width+" × "+b.Height;
+     buyer=BuyerScan(b);
+     if(buyer.Count>0){detectedPhone=false;return previous;}
+     if(cacheKey=="buyer")cacheKey=null;
      detectedPhone=Overlay.HasPhone(b);
      if(detectedPhone.Value){RoadTrace("Обнаружен телефон");return previous;}
 
@@ -367,6 +371,7 @@ partial class Fish {
    if(roadUpdate!=null){var update=roadUpdate;roadUpdate=null;update();}
    if(checkNumber)nextId=at.AddSeconds(5);
    ConfirmNumber(number);
+   UploadBuyer(buyer);
    ShowMarketMarks();
    if(found!=null&&found.Count>0)shopAt=DateTime.UtcNow;UpdateMarket(found);
    if(r.IsEmpty){

@@ -97,6 +97,14 @@ try{
  save(feedDb,'items',{itemStatistics:[{itemId:42,itemName:'Fish',averagePrice:200},{itemId:863,itemName:'Красноперка',averagePrice:340,soldCount:95},{itemId:865,itemName:'Плотва',averagePrice:440,soldCount:0}]})
  feedDb.close()
 
+ const buyerBatch={rows:[{id:'574',cents:5176},{id:'805',cents:69459}]}
+ assert.equal((await post('/buyer',buyerBatch,'bad')).status,401)
+ assert.equal((await post('/buyer',{rows:[...buyerBatch.rows,{id:'?',cents:100}]})).status,400)
+ for(const payload of [buyerBatch,buyerBatch,{rows:[{id:'574',cents:5300}]}])assert.equal((await post('/buyer',payload)).status,200)
+ const buyer=await (await get('/external/buyer')).json()
+ assert.equal(buyer.length,41)
+ assert.deepEqual(buyer.find(r=>r.id==='574').history.map(r=>r.cents),[5300,5176])
+ assert.equal(buyer.find(r=>r.id==='805').cents,69459)
  const fishRates=(await (await post('/prices',{changes:[],fishMarket:true})).json()).prices
  assert.equal(fishRates.find(x=>x.name==='Краснопёрка').marketKg,340)
  assert.equal(fishRates.find(x=>x.name==='Плотва').marketKg,undefined)

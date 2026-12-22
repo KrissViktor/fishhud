@@ -63,7 +63,9 @@ if(process.argv[2]==='revoke'){
  sql('DELETE FROM owners WHERE id=?').run(Number(process.argv[3]))
  process.exit()
 }
+db.exec('CREATE TABLE IF NOT EXISTS buyer_prices(id TEXT PRIMARY KEY,cents INTEGER,at INTEGER); CREATE TABLE IF NOT EXISTS buyer_history(id TEXT,cents INTEGER,at INTEGER); CREATE INDEX IF NOT EXISTS buyer_dates ON buyer_history(id,at)')
 db.exec('CREATE TABLE IF NOT EXISTS prices(name TEXT PRIMARY KEY,cents INTEGER,changed INTEGER); CREATE TABLE IF NOT EXISTS price_log(name TEXT,previous INTEGER,cents INTEGER,changed INTEGER); CREATE INDEX IF NOT EXISTS price_date ON price_log(changed)')
+const buyerItems=JSON.parse(readFileSync(new URL('./buyer.json',import.meta.url),'utf8'))
 const catalog=JSON.parse(readFileSync(new URL('./catalog.json',import.meta.url),'utf8'))
 for(const [name,cents] of Object.entries(catalog))if(cents)sql('INSERT OR IGNORE INTO prices VALUES(?,?,0)').run(name,cents)
 const day=86400000
@@ -327,6 +329,11 @@ const server=createServer(async(req,res)=>{
     shots:sql('SELECT count(*) n FROM events WHERE photo IS NOT NULL').get().n,
     logs:sql(query).all(since,before,term)})
   }
+  if(path==='/external/buyer'){
+   const prices=new Map(sql('SELECT * FROM buyer_prices').all().map(row=>[row.id,row]))
+   return send(200,Object.entries(buyerItems).map(([id,name])=>({id,name,...prices.get(id),
+    history:sql('SELECT cents,at FROM buyer_history WHERE id=? ORDER BY at DESC,rowid DESC LIMIT 10').all(id)})))
+  }
   if(path.startsWith('/external/'))return send(200,external(new URL(path,origin)))
   if(path==='/data')return send(200,{
    account:sql('SELECT staticId,EXISTS(SELECT 1 FROM passwords WHERE owner=owners.id) AS hasPassword FROM owners WHERE id=?').get(session.id),
@@ -408,6 +415,21 @@ const server=createServer(async(req,res)=>{
   const existing=sql('SELECT jpeg FROM icons WHERE name=?').get(body.name)
   if(!existing||emptyIcon(Buffer.from(existing.jpeg)))sql('INSERT OR REPLACE INTO icons VALUES(?,?,?)').run(body.name,img,owner)
   return send(200,{})
+ }
+ if(path==='/buyer'){
+  const rows=body?.rows
+  if(!Array.isArray(rows)||!rows.length||rows.length>41||rows.some(r=>typeof r?.id!=='string'||!Object.hasOwn(buyerItems,r.id)||!Number.isSafeInteger(r.cents)||r.cents<100||r.cents>9999999)||new Set(rows.map(r=>r.id)).size!==rows.length)return send(400)
+  const at=Date.now()
+  db.exec('BEGIN')
+  try{
+   for(const {id,cents} of rows){
+    const previous=sql('SELECT cents FROM buyer_prices WHERE id=?').get(id)
+    if(previous?.cents!==cents)sql('INSERT INTO buyer_history VALUES(?,?,?)').run(id,cents,at)
+    sql('INSERT OR REPLACE INTO buyer_prices VALUES(?,?,?)').run(id,cents,at)
+   }
+   db.exec('COMMIT')
+  }catch(error){db.exec('ROLLBACK');throw error}
+  return send(200,{received:rows.length})
  }
  if(path==='/prices'){
   const result=exchange(owner,body.changes)
