@@ -47,9 +47,9 @@ partial class Overlay {
  using(var g=Graphics.FromImage(b)){g.Clear(Color.Black);g.DrawString("12345",SystemFonts.DefaultFont,Brushes.White,10,10);}
  if(steak==null||flask==null||Recognize(b,true).Length==0)return 61;
  }
- for(int i=0;i<8;i++)o.RecordDrive(new Vehicle{litres=i<3?106:i<6?105:130,capacity=130,odo=100+i*.1},i*2000);
+ for(int i=0;i<8;i++)o.RecordDrive(new Vehicle{litres=i<3?106:i<6?105:130,plate="CCCCCCCCCCCCCCCCCCCCCCCC",capacity=130,odo=100+i*.1},i*2000);
  if(o.car.used!=1||Math.Abs(o.car.km-.4)>.001||o.car.seconds!=8)return 53;
- for(int i=8;i<10;i++)o.RecordDrive(new Vehicle{litres=30,capacity=60,odo=2},i*2000);
+ for(int i=8;i<10;i++)o.RecordDrive(new Vehicle{litres=30,capacity=60,odo=2,plate="AAAAAAAAAAAAAAAAAAAAAAAA"},i*2000);
  if(o.cars.Count!=2||o.car.used!=0)return 54;
  o.car.plate="AAAAAAAAAAAAAAAAAAAAAAAA";
  for(int i=10;i<12;i++)o.RecordDrive(new Vehicle{litres=30,capacity=60,odo=2,plate="BBBBBBBBBBBBBBBBBBBBBBBB"},10000+i*2000);
@@ -60,12 +60,21 @@ partial class Overlay {
  o.cars.Clear();o.car=o.pending=null;
  var one=new Vehicle{capacity=95,litres=43,odo=9954.32,km=10,used=3,plate="AAAAAAAAAAAAAAAAAAAAAAAA"};
  o.cars.Add(one);
- for(int i=0;i<2;i++)o.RecordDrive(new Vehicle{litres=30,capacity=95,odo=10250},90000+i*2000);
+ for(int i=0;i<2;i++)o.RecordDrive(new Vehicle{litres=30,capacity=95,odo=10250,plate=one.plate},90000+i*2000);
  if(o.car!=one||one.km!=10||one.used!=3)return 59;
  var sum=Combine(new List<Vehicle>{one,new Vehicle{capacity=95,km=3,used=1}});
  for(int i=0;i<4;i++)o.RecordDrive(new Vehicle{litres=78-i/2,capacity=93,odo=2451+i/2,wholeKm=true},100000+i*1600);
  if(o.car.km!=1||o.car.used!=1)return 63;
  if(sum.km!=13||sum.used!=4||sum.odo!=10250)return 60;
+ o.RecordDrive(null,110000);
+ if(o.car!=null||o.cars.Count!=1)return 64;
+ o.RecordDrive(new Vehicle{estimated=true,speed=36,capacity=90,litres=73},112000);
+ o.RecordDrive(new Vehicle{estimated=true,speed=72,capacity=90,litres=72},114000);
+ if(Math.Abs(o.car.km-.03)>.00001||o.car.used!=1)return 65;
+ o.RecordDrive(null,115000);
+ if(o.car==null||o.car.used!=1)return 67;
+ o.RecordDrive(null,118000);
+ if(o.car!=null||o.cars.Count!=1)return 66;
  }return 0;}
  static string Plate(Bitmap b){
  using(var a=new Bitmap(600,370)){
@@ -101,13 +110,45 @@ partial class Overlay {
  public int capacity,litres,used,speed=-1;
  public double odo,km,seconds;
  public string plate="",name="";
- public bool pinned,wholeKm;
+ public bool estimated,pinned,wholeKm;
  public long seen;
  public string Row(){return string.Format(CultureInfo.InvariantCulture,"{0}|{1}|{2}|{3}|{4}|{5}|{6}",capacity,litres,odo,used,km,seconds,plate)+"|"+name+"|"+seen+"|"+(pinned?"1":"0");}
  }
  readonly List<Vehicle> cars=new List<Vehicle>();
  readonly string garage=Path.Combine(Fish.folder,"vehicles.tsv");
- Vehicle car,pending;
+ Vehicle car,pending,tripMeter,sessionOwner;
+ long sessionAt;
+ void EndSession(){
+  if(tripMeter!=null&&car==tripMeter){car=null;runCar=null;samples.Clear();}
+  tripMeter=sessionOwner=null;sessionAt=0;
+ }
+ void SessionDrive(Vehicle v,long now,Vehicle owner){
+  if(tripMeter==null||tripMeter.capacity!=v.capacity||tripMeter.estimated!=v.estimated||now-sessionAt>5000||
+     (owner!=null&&owner!=sessionOwner)){
+   EndSession();
+   sessionOwner=owner;
+   tripMeter=new Vehicle{capacity=v.capacity,litres=v.litres,odo=v.odo,speed=v.speed,estimated=v.estimated};
+   runCar=tripMeter;runKm=moving=stopped=peak=idleFuel=totalFuel=0;samples.Clear();
+   sessionAt=now;
+  }
+  car=tripMeter;
+  double dt=(now-sessionAt)/1000d;
+  double km=v.estimated?(car.speed+v.speed)*dt/7200d:v.odo-car.odo;
+  int used=car.litres-v.litres;
+  if(dt>0&&km>=0&&km<=(v.wholeKm?Math.Ceiling(dt*.22):dt*.22+.05)){
+   if(v.estimated)v.odo=car.odo+km;
+   if(used<0||used>3){used=0;car.litres=v.litres;}
+   Sample(dt,v);
+   if(solo)LogDrive(dt,km,used);
+   car.seconds+=dt;car.km+=km;car.used+=used;
+   if(owner!=null&&owner==sessionOwner){
+    owner.seconds+=dt;owner.km+=km;owner.used+=used;owner.litres=v.litres;owner.seen=DateTime.UtcNow.Ticks;
+   }
+  }
+  car.odo=v.odo;car.wholeKm=v.wholeKm;
+  car.litres=v.litres;car.speed=v.speed;sessionAt=lastDrive=now;
+  driveStatus=(owner==null?"Расход сессии":Title(owner))+(v.speed>=0?" · "+v.speed+" км/ч":"");
+ }
  string driveStatus="Ищу спидометр",reward="",inventoryTime="";
  DateTime rewardEnd;
  Stock supplies;
@@ -201,10 +242,21 @@ return Regex.Replace(Recognize(z),@"\s","");}}
  return a!=null&&a.capacity==b.capacity&&b.odo>=a.odo-.001&&b.odo-a.odo<=max;
  }
  void RecordDrive(Vehicle v,long now){
- if(v==null){if(now-pendingAt>6000)pending=null;driveStatus=car!=null&&now-lastDrive<=6000?"Последний замер":"Ищу показания приборов";return;}
+ if(v==null){if(tripMeter!=null){
+  if(now-sessionAt<3200){driveStatus="Последний замер";return;}
+  EndSession();
+ }if(now-pendingAt>6000)pending=null;driveStatus=car!=null&&now-lastDrive<=6000?"Последний замер":"Ищу показания приборов";return;}
+ var selected=cars.FirstOrDefault(c=>c.pinned&&c.capacity==v.capacity);
+ if(selected==null&&v.plate!="")selected=cars.FirstOrDefault(c=>c.capacity==v.capacity&&PlateMatch(c.plate,v.plate));
+ if(v.estimated||selected==null&&v.plate==""){
+  pending=null;SessionDrive(v,now,selected);return;
+ }
+ EndSession();
  var prev=now-pendingAt>7000?null:pending;pendingAt=now;pending=new Vehicle{capacity=v.capacity,litres=v.litres,odo=v.odo,plate=v.plate};
  if(!Near(prev,v,v.wholeKm?0:.65)||prev.litres!=v.litres){driveStatus="Подтверждаю замер";return;}
- if(!PlateMatch(prev.plate,v.plate))v.plate="";
+ if(!PlateMatch(prev.plate,v.plate)){
+  v.plate="";if(selected==null){SessionDrive(v,now,null);return;}
+ }
  double dt=(now-lastDrive)/1000.0;
  bool continuous=dt>0&&dt<=7&&Near(car,v,v.wholeKm?Math.Ceiling(dt*.22):dt*.22+.05);
  var match=cars.FirstOrDefault(c=>c.capacity==v.capacity&&PlateMatch(c.plate,v.plate));
@@ -218,7 +270,7 @@ return Regex.Replace(Recognize(z),@"\s","");}}
  if(pick==null&&choices.Count>0){
  var ranked=choices.Where(c=>v.odo>=c.odo-.02).OrderBy(c=>Cost(c,v)).ToList();
  if(ranked.Count==1||ranked.Count>1&&Cost(ranked[1],v)-Cost(ranked[0],v)>1.0)pick=ranked[0];
- if(pick==null){car=null;driveStatus="Выберите авто в таблице";return;}
+ if(pick==null){SessionDrive(v,now,null);return;}
  }
  car=pick;
  if(car==null){car=new Vehicle{capacity=v.capacity};cars.Add(car);}
@@ -318,7 +370,7 @@ return Regex.Replace(Recognize(z),@"\s","");}}
   using(var a=b.Clone(new Rectangle(3400,1800,340,270),b.PixelFormat))
   using(var panel=b.Clone(new Rectangle(810,650,640,200),b.PixelFormat)){
    bool dial=DialVisible(b,a);
-   var v=dial?(Meter(a)??ClassicMeter(b)):(ClassicMeter(b)??Meter(a));
+   var v=ReadDashboard(b,a,dial,false);
    Fish.RoadTrace(frame.Width+"×"+frame.Height+" · "+(v==null?"приборы не прочитаны":v.litres+"/"+v.capacity+" л · "+v.odo+" км"));
    if(v!=null)try{v.plate=Plate(b);}catch(Exception e){Fish.RoadTrace("Номер авто "+e.GetType().Name);}
    Stock bag=null;
@@ -396,7 +448,7 @@ return Regex.Replace(Recognize(z),@"\s","");}}
   var c=car??(driveStatus=="Подтверждаю замер"?pending:null);
   Computer(c);Set("status",driveStatus);
   Set("tank",c==null?"Ожидаю данные":string.Format("{0} / {1} л",c.litres,c.capacity));
-  Set("odo",c==null?"":c.odo.ToString("N2")+" км");
+  Set("odo",c==null?"":c.estimated?"≈ "+c.km.ToString("N2")+" км":c.odo.ToString("N2")+" км");
   string km=c==null||c.used==0||c.km<.01?"—":(c.used/c.km).ToString("F3");
   string min=c==null||c.used==0||c.seconds<=0?"—":(60*c.used/c.seconds).ToString("F3");
   Field("rates").Visibility=c==null?System.Windows.Visibility.Collapsed:System.Windows.Visibility.Visible;Set("rates",km+" л/км    ·    "+min+" л/мин");

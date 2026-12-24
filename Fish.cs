@@ -603,6 +603,7 @@ partial class Fish {
   if(args.Length==3&&args[0]=="--assist-test")return AssistTest(args);
   if(args.Length==2&&args[0]=="--listings-test")return ListingsTest(args[1]);
   if(args.Length>1&&args[0]=="--buyer-test")return BuyerTest(args);
+  if(args.Length==2&&args[0]=="--gauge")return Overlay.GaugeTest(args[1]);
   bool test=args.Contains("--test");
   try{
    // The updater relaunches with --updated, skipping CheckVersion.
@@ -629,6 +630,7 @@ partial class Fish {
     if(test){
      if((System.Net.ServicePointManager.SecurityProtocol & System.Net.SecurityProtocolType.Tls12)==0)
       throw new Exception("TLS 1.2 unavailable on startup");
+     if(args.Length==2&&args[1]=="--drive-test")return Overlay.SelfTest();
      if(args.Length==3&&args[1]=="--receipt")return Overlay.TestReceipt(args[2]);
      Overlay.TestJournals(args.Contains("--preview"));
      if(args.Contains("--preview")){
