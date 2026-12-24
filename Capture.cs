@@ -56,7 +56,7 @@ partial class Fish {
  static void EndCapture(){
   if(stream!=null){stream.Dispose();stream=null;}
  }
- static bool legacyCapture=Environment.GetEnvironmentVariable("FISHHUD_USE_WGC")!="1";
+ static bool legacyCapture;
  [DllImport("user32.dll")] static extern bool PrintWindow(IntPtr window,IntPtr dc,uint flags);
  static Bitmap CaptureClient(IntPtr h){
   if(IsIconic(h)||GetForegroundWindow()!=h)return null;
@@ -78,14 +78,13 @@ partial class Fish {
    return null;
   }finally{if(image!=null)image.Dispose();}
  }
- static bool OptionalCaptureSetting(string name,Action set){
-  try{set();return true;}
-  catch(Exception e){RoadTrace(name+" недоступно · "+e.GetType().Name);return false;}
+ static void OptionalCaptureSetting(string name,Action set){
+  try{set();}
+  catch(Exception e){RoadTrace(name+" недоступно · "+e.GetType().Name);}
  }
  static void TestCaptureSettings(){
   bool continued=false;
-  if(OptionalCaptureSetting("test",delegate{throw new MissingMethodException();})||
-     OptionalCaptureSetting("test",delegate{throw new UnauthorizedAccessException();}))throw new Exception("Border fallback");
+  OptionalCaptureSetting("test",delegate{throw new MissingMethodException();});
   OptionalCaptureSetting("test",delegate{continued=true;});
   if(!continued||Capture(IntPtr.Zero)!=null)throw new Exception("Capture compatibility");
  }
@@ -94,15 +93,10 @@ partial class Fish {
   if(h==IntPtr.Zero||!IsGameWindow(h,out pid)||pid!=targetPid){EndCapture();return null;}
   if(legacyCapture){
    var client=CaptureClient(h);
-   RoadTrace(client==null?"Без рамки · нет кадра активной игры":"Без рамки · кадр получен");
+   RoadTrace(client==null?"Резервный захват · нет кадра активной игры":"Резервный захват · кадр получен");
    return client;
   }
   try{return CaptureStream(h,pid);}
-  catch(BorderUnavailableException){
-   legacyCapture=true;
-   RoadTrace("Без рамки · захват активного окна игры");
-   return CaptureClient(h);
-  }
   catch(MissingMethodException e){
    ScanError("Захват окна Windows",e.Message.Replace('\r',' ').Replace('\n',' '),e);
    legacyCapture=true;
@@ -143,7 +137,6 @@ partial class Fish {
    return (IDirect3DDevice)Marshal.GetObjectForIUnknown(winrt);
   }finally{foreach(var p in new[]{winrt,dxgi,ctx,d})if(p!=IntPtr.Zero)Marshal.Release(p);}
  }
- sealed class BorderUnavailableException:Exception{}
  sealed class WindowStream:IDisposable{
   internal readonly IntPtr Handle;
   internal readonly int Pid;
@@ -162,10 +155,7 @@ partial class Fish {
   [MethodImpl(MethodImplOptions.NoInlining)]
   void HideCursor(){session.IsCursorCaptureEnabled=false;}
   [MethodImpl(MethodImplOptions.NoInlining)]
-  void HideBorder(){
-   session.IsBorderRequired=false;
-   if(session.IsBorderRequired)throw new BorderUnavailableException();
-  }
+  void HideBorder(){session.IsBorderRequired=false;}
   internal WindowStream(IntPtr h,int pid){
    Handle=h;Pid=pid;
    var factory=(CaptureInterop)WindowsRuntimeMarshal.GetActivationFactory(typeof(GraphicsCaptureItem));
@@ -179,7 +169,7 @@ partial class Fish {
     pool=Direct3D11CaptureFramePool.CreateFreeThreaded(device,Format,2,size);
     session=pool.CreateCaptureSession(item);
     OptionalCaptureSetting("IsCursorCaptureEnabled",HideCursor);
-    if(!OptionalCaptureSetting("IsBorderRequired",HideBorder))throw new BorderUnavailableException();
+    OptionalCaptureSetting("IsBorderRequired",HideBorder);
     UpdateCrop();
     session.StartCapture();
    }catch{Dispose();throw;}
