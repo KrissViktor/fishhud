@@ -633,6 +633,7 @@ partial class Fish {
       throw new Exception("TLS 1.2 unavailable on startup");
      if(args.Length==2&&args[1]=="--drive-test")return Overlay.SelfTest();
      if(args.Length==3&&args[1]=="--receipt")return Overlay.TestReceipt(args[2]);
+     TestCaptureSettings();
      Overlay.TestJournals(args.Contains("--preview"));
      if(args.Contains("--preview")){
       for(int i=0;i<4;i++)Add(new Catch{Name="Прибрежный басс",At=DateTime.UtcNow.AddMinutes(i-4),Grams=1458,Rate=1.32m,Kind="Обычный"});

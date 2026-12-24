@@ -3,6 +3,7 @@ using System.Drawing;
 using System.Drawing.Imaging;
 using System.Runtime.InteropServices;
 using System.Runtime.InteropServices.WindowsRuntime;
+using System.Runtime.CompilerServices;
 using System.Text;
 using System.Text.RegularExpressions;
 using Windows.Graphics.Capture;
@@ -55,9 +56,56 @@ partial class Fish {
  static void EndCapture(){
   if(stream!=null){stream.Dispose();stream=null;}
  }
+ static bool legacyCapture;
+ [DllImport("user32.dll")] static extern bool PrintWindow(IntPtr window,IntPtr dc,uint flags);
+ static Bitmap CaptureClient(IntPtr h){
+  if(IsIconic(h)||GetForegroundWindow()!=h)return null;
+  var area=GameArea(h);
+  if(area.IsEmpty)return null;
+  var image=new Bitmap(area.Width,area.Height,PixelFormat.Format32bppRgb);
+  try{
+   using(var g=Graphics.FromImage(image)){
+    var dc=g.GetHdc();
+    try{if(!PrintWindow(h,dc,3))return null;}
+    finally{g.ReleaseHdc(dc);}
+   }
+   int pid;
+   if(GetForegroundWindow()!=h||!IsGameWindow(h,out pid)||pid!=targetPid)return null;
+   for(int y=8;y<area.Height;y+=32)for(int x=8;x<area.Width;x+=32){
+    if((image.GetPixel(x,y).ToArgb()&0xe0e0e0)==0)continue;
+    var result=image;image=null;return result;
+   }
+   return null;
+  }finally{if(image!=null)image.Dispose();}
+ }
+ static void OptionalCaptureSetting(string name,Action set){
+  try{set();}
+  catch(Exception e){RoadTrace(name+" недоступно · "+e.GetType().Name);}
+ }
+ static void TestCaptureSettings(){
+  bool continued=false;
+  OptionalCaptureSetting("test",delegate{throw new MissingMethodException();});
+  OptionalCaptureSetting("test",delegate{continued=true;});
+  if(!continued||Capture(IntPtr.Zero)!=null)throw new Exception("Capture compatibility");
+ }
  static Bitmap Capture(IntPtr h){
   int pid;
   if(h==IntPtr.Zero||!IsGameWindow(h,out pid)||pid!=targetPid){EndCapture();return null;}
+  if(legacyCapture){
+   var client=CaptureClient(h);
+   RoadTrace(client==null?"Резервный захват · нет кадра активной игры":"Резервный захват · кадр получен");
+   return client;
+  }
+  try{return CaptureStream(h,pid);}
+  catch(MissingMethodException e){
+   ScanError("Захват окна Windows",e.Message.Replace('\r',' ').Replace('\n',' '),e);
+   legacyCapture=true;
+   RoadTrace("Резервный захват · окно игры должно быть активно");
+   return CaptureClient(h);
+  }
+ }
+ [MethodImpl(MethodImplOptions.NoInlining)]
+ static Bitmap CaptureStream(IntPtr h,int pid){
   try{
    if(stream==null||stream.Handle!=h||stream.Pid!=pid){
     EndCapture();
@@ -103,6 +151,11 @@ partial class Fish {
   Windows.Storage.Streams.Buffer pixels;
   TimeSpan last=TimeSpan.MinValue;
   const DirectXPixelFormat Format=DirectXPixelFormat.B8G8R8A8UIntNormalized;
+  // Keep optional WinRT setters outside the constructor's JIT compilation unit.
+  [MethodImpl(MethodImplOptions.NoInlining)]
+  void HideCursor(){session.IsCursorCaptureEnabled=false;}
+  [MethodImpl(MethodImplOptions.NoInlining)]
+  void HideBorder(){session.IsBorderRequired=false;}
   internal WindowStream(IntPtr h,int pid){
    Handle=h;Pid=pid;
    var factory=(CaptureInterop)WindowsRuntimeMarshal.GetActivationFactory(typeof(GraphicsCaptureItem));
@@ -115,9 +168,8 @@ partial class Fish {
     device=CreateDevice();
     pool=Direct3D11CaptureFramePool.CreateFreeThreaded(device,Format,2,size);
     session=pool.CreateCaptureSession(item);
-    try{session.IsCursorCaptureEnabled=false;}catch(Exception){}
-    // Windows keeps its indicator when borderless capture is unavailable.
-    try{session.IsBorderRequired=false;}catch(Exception){}
+    OptionalCaptureSetting("IsCursorCaptureEnabled",HideCursor);
+    OptionalCaptureSetting("IsBorderRequired",HideBorder);
     UpdateCrop();
     session.StartCapture();
    }catch{Dispose();throw;}
