@@ -212,11 +212,14 @@ partial class Fish {
    int scale=b.Height<=1500?2:1;
    var region=layout.chat!=null?Zone(b,layout.chat):new Rectangle(b.Width/100,b.Height*6/100,b.Width*35/100,b.Height*44/100);
    var rawChat=Read(b,region,scale,true);if(!string.IsNullOrWhiteSpace(rawChat))chatAt=DateTime.UtcNow;
+   if(c.Approx){
+    int rawWeight=ChatWeight(rawChat,name,c.Grams);
+    if(rawWeight>0){c.Grams=rawWeight;c.Approx=false;}
+   }
    if(!c.Approx)MatchAlias(c,rawChat);
    if(c.Approx||c.Alias==null)using(var mask=ChatMask(b,region)){
     string filtered=Read(mask,new Rectangle(0,0,mask.Width,mask.Height),scale,true);
     int candidate=c.Approx?ChatWeight(filtered,name,c.Grams):c.Grams;
-    if(candidate==0)candidate=ChatWeight(rawChat,name,c.Grams);
     if(candidate>0){
      c.Grams=candidate;c.Approx=false;
      MatchAlias(c,rawChat);
@@ -373,26 +376,42 @@ partial class Fish {
       if(!hidden&&listingCatalog!=null)listings=ReadListings(b,false,generation);
       return previous;
      }
-     buyer=BuyerScan(b);
-     if(buyer.Count>0){detectedPhone=false;return previous;}
-     if(cacheKey=="buyer")cacheKey=null;
-     detectedPhone=Overlay.HasPhone(b);
-     if(detectedPhone.Value){RoadTrace("Обнаружен телефон");return previous;}
+     Catch item=null;
+     bool fishing=mode==0;
+     if(fishing){
+      stage="Поиск карточки улова";
+      r=Locate(b);
+      // Confirm dismissal on fresh frames without waiting for unrelated OCR.
+      if(previous!=null){detectedPhone=Overlay.HasPhone(b);checkNumber=false;return previous;}
+      if(!r.IsEmpty){
+       detectedPhone=Overlay.HasPhone(b);
+       if(detectedPhone.Value)return previous;
+       stage="Распознавание улова";
+       item=ParseCard(b,r);
+      }
+     }
+     if(item==null){
+      buyer=BuyerScan(b);
+      if(buyer.Count>0){detectedPhone=false;return previous;}
+      if(cacheKey=="buyer")cacheKey=null;
+      detectedPhone=Overlay.HasPhone(b);
+      if(detectedPhone.Value){RoadTrace("Обнаружен телефон");return previous;}
 
-     bool dark;
-     try{assist=InspectAssist(b,window);}catch(Exception err){lastHelp=err.GetType().Name;}
-     roadUpdate=driver.CheckDelivery(b,out dark);
-     if(roadUpdate!=null)return previous;
-     if(mode!=0||waiting)roadUpdate=driver.CheckRoad(b,dark);
-     if(checkNumber)number=ReadNumber(b);
-     found=Market(b,false);
-     stage="Поиск карточки улова";
-     r=Locate(b);
-     if(r.IsEmpty){if(roadUpdate==null&&found==null)roadUpdate=driver.CheckRoad(b,dark);return previous;}
-     if(previous!=null){if(roadUpdate==null&&found==null)roadUpdate=driver.CheckRoad(b,dark);return previous;}
-     stage="Распознавание улова";
-     var item=ParseCard(b,r);
-     if(roadUpdate==null&&item==null&&found==null)roadUpdate=driver.CheckRoad(b,dark);
+      bool dark;
+      try{assist=InspectAssist(b,window);}catch(Exception err){lastHelp=err.GetType().Name;}
+      roadUpdate=driver.CheckDelivery(b,out dark);
+      if(roadUpdate!=null)return previous;
+      if(mode!=0||waiting)roadUpdate=driver.CheckRoad(b,dark);
+      if(checkNumber)number=ReadNumber(b);
+      found=Market(b,false);
+      stage="Поиск карточки улова";
+      if(!fishing)r=Locate(b);
+      if(r.IsEmpty){if(roadUpdate==null&&found==null)roadUpdate=driver.CheckRoad(b,dark);return previous;}
+      if(previous!=null){if(roadUpdate==null&&found==null)roadUpdate=driver.CheckRoad(b,dark);return previous;}
+      stage="Распознавание улова";
+      if(!fishing)item=ParseCard(b,r);
+      if(roadUpdate==null&&item==null&&found==null)roadUpdate=driver.CheckRoad(b,dark);
+     }else checkNumber=false;
      if(item!=null){
       item.At=at;item.Shot=Path.Combine(folder,Guid.NewGuid()+".jpg");
       stage="Запись улова";
@@ -429,7 +448,7 @@ partial class Fish {
    }
    missing=0;
    if(c==null){Get<System.Windows.Controls.TextBlock>(hud,"auto").Text="Не прочитано · "+Shortcut(0);return;}
-   if(current==null){catchAt=DateTime.UtcNow;if(mode!=3)Switch(0);current=c;Add(c);RebuildProfile();Refresh();Get<System.Windows.Controls.TextBlock>(hud,"auto").Text=noShot?"Улов записан без снимка":"●  Автозапись включена";}
+   if(current==null){catchAt=DateTime.UtcNow;if(mode!=3)Switch(0);current=c;Add(c);RebuildProfile();Refresh();if(mode==0)ShowReceipt(hud,CatchMessage(c));Get<System.Windows.Controls.TextBlock>(hud,"auto").Text=noShot?"Улов записан без снимка":"●  Автозапись включена";}
   }catch(Exception ex){
    if(roadUpdate!=null)try{roadUpdate();}catch(Exception roadError){RoadTrace("Транспорт "+roadError.GetType().Name);}
    ScanError(stage,size,ex);

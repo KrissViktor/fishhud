@@ -61,6 +61,42 @@ partial class Fish {
  static Dictionary<string,decimal?> prices=new Dictionary<string,decimal?>();
  static XmlSerializer xml=new XmlSerializer(typeof(Catch));
  static Window hud,marketLayer,panel;
+ static Window receiptToast,receiptAnchor;
+ static DispatcherTimer receiptTimer;
+ static string CatchMessage(Catch c){
+  return "✓ "+c.Name+" "+(c.Approx?"≈ ":"")+(c.Grams/1000m).ToString("0.###")+" кг — "+
+   (c.Value.HasValue?c.Value.Value.ToString("#,0.##")+" $":"нет цены");
+ }
+ static void PositionReceipt(){
+  var a=receiptAnchor;
+  if(a==null||!a.IsVisible||(a!=hud&&mode!=1)){
+   receiptTimer.Stop();receiptToast.Hide();receiptAnchor=null;return;
+  }
+  var area=SystemParameters.WorkArea;
+  double h=receiptToast.ActualHeight,bottom=a.Top+a.ActualHeight;
+  double gap=96*2/2.54;
+  receiptToast.Left=a.Left;
+  receiptToast.Top=bottom+h<=area.Bottom?Math.Min(bottom+gap,area.Bottom-h):
+   Math.Max(area.Top,a.Top-h-gap);
+ }
+ internal static void ShowReceipt(Window anchor,string message){
+  if(anchor==null||!anchor.IsVisible)return;
+  if(receiptToast==null){
+   receiptToast=Layer("<TextBlock Name='confirmation' Foreground='{DynamicResource HudToast}' TextWrapping='Wrap' FontWeight='SemiBold' TextAlignment='Center'/>",HudWidth,true);
+   receiptTimer=new DispatcherTimer{Interval=TimeSpan.FromSeconds(4)};
+   receiptTimer.Tick+=delegate{receiptAnchor=null;PositionReceipt();};
+   receiptToast.SizeChanged+=delegate{if(receiptAnchor!=null)PositionReceipt();};
+  }
+  receiptTimer.Stop();
+  receiptAnchor=anchor;
+  StyleWindow(receiptToast,true);
+  receiptToast.Width=anchor.Width;
+  var root=(Border)receiptToast.Content;
+  root.LayoutTransform=new System.Windows.Media.ScaleTransform(anchor.Width/HudWidth,anchor.Width/HudWidth);
+  root.Padding=new Thickness(10,9,10,9);
+  Get<TextBlock>(receiptToast,"confirmation").Text=message;
+  PositionReceipt();receiptToast.Show();PositionReceipt();receiptTimer.Start();
+ }
  internal static string folder=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"FishOver");
  static void Add(Catch c){
   if(!Last.Live(c.At))trips.Add(new Trip());
@@ -634,6 +670,8 @@ partial class Fish {
      if(args.Length==2&&args[1]=="--drive-test")return Overlay.SelfTest();
      if(args.Length==3&&args[1]=="--receipt")return Overlay.TestReceipt(args[2]);
      TestCaptureSettings();
+     var msg=CatchMessage(new Catch{Name="Карп",Grams=1250,Rate=2});
+     if(!msg.StartsWith("✓ Карп "+1.25m.ToString("0.###")+" кг")||!msg.EndsWith(" $"))throw new Exception("Catch message");
      Overlay.TestJournals(args.Contains("--preview"));
      if(args.Contains("--preview")){
       for(int i=0;i<4;i++)Add(new Catch{Name="Прибрежный басс",At=DateTime.UtcNow.AddMinutes(i-4),Grams=1458,Rate=1.32m,Kind="Обычный"});
@@ -833,6 +871,10 @@ partial class Fish {
        if(PurgeShots(true)!=2||File.Exists(receipt)||!File.Exists(Path.ChangeExtension(receipt,"trip")))throw new Exception("cache");
        File.Delete(Path.ChangeExtension(receipt,"trip"));Directory.Delete(cacheDir);
        CheckSalePlan();TestThemes();CheckLayout();CheckCards(args.Contains("--cards"));
+       hud.Show();ShowReceipt(hud,msg);
+       if(!receiptToast.IsVisible||Get<TextBlock>(receiptToast,"confirmation").Text!=msg)throw new Exception("Receipt display");
+       hud.Hide();PositionReceipt();
+       if(receiptToast.IsVisible)throw new Exception("Receipt dismissal");
        foreach(int density in new[]{0,2,1}){
         layout.density=density;layout.reverse=density==2;
         Decorate(hud);Decorate(driver.ExistingCard);

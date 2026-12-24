@@ -265,6 +265,7 @@ partial class Overlay {
  }catch(Exception){note="Ошибка записи отчёта";Invalidate();return;}
  Fish.RoadTrace("Рейс сохранён · "+t.km+" км · $"+t.pay);
  session=t.session;trips.Add(t);savedReceipt=key;latched=true;note="";SaveTrips();Invalidate();Fish.Switch(1);
+ Fish.ShowReceipt(card,"✓ Рейс засчитан");
  }
  void DrawTrips(){
   var list=trips.Where(t=>t.session==session).ToList();

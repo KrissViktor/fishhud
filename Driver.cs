@@ -227,6 +227,7 @@ partial class Fish {
   ShowDealer(show&&mode==3);if(!show)marketLayer.Hide();
   if(show&&RecordingDrive)driver.Show();else driver.Hide();
   if(idle!=null){if(show&&waiting)idle.Show();else idle.Hide();}
+  if(receiptAnchor!=null)PositionReceipt();
  }
  internal static void ObserveMeter(bool visible){
   var now=DateTime.UtcNow;
