@@ -469,6 +469,58 @@ function roadTime(seconds){
  if(!seconds)return '—'
  return [Math.floor(seconds/3600),Math.floor(seconds/60)%60,Math.floor(seconds%60)].map(n=>String(n).padStart(2,'0')).join(':')
 }
+function freightGroups(rows,byRoute){
+ const groups=new Map(),seen=new Map()
+ for(const r of rows.filter(r=>r.delivery).sort((a,b)=>b.pay-a.pay)){
+  const d=r.delivery
+  const key=byRoute?d.destination&&d.destination+' · '+roadNumber(r.quantity)+' км':d.cargo
+  if(!key)continue
+  const identity=JSON.stringify([r.owner,r.day,r.sessionStart,d.destination,d.cargo,r.quantity,r.seconds,d.skill,d.xp])
+  const stamps=seen.get(identity)||[]
+  const at=Date.parse(r.day+'T'+r.clock+'Z')
+  if(d.cargo&&d.destination&&stamps.some(t=>Math.abs(t-at)<=1000))continue
+  stamps.push(at);seen.set(identity,stamps)
+  const g=groups.get(key)||{key,count:0,km:0,pay:0,fuel:0,seconds:0,excellent:0,ratings:0}
+  g.count++;g.km+=r.quantity;g.pay+=r.pay
+  g.fuel+=d.fuel??NaN;g.seconds+=r.seconds||NaN
+  if(d.rating){g.ratings++;if(d.rating==='ОТЛИЧНО')g.excellent++}
+  groups.set(key,g)
+ }
+ return [...groups.values()].map(g=>({...g,perKm:g.km?g.pay/g.km:null,perMinute:g.seconds?60*g.pay/g.seconds:null}))
+}
+let freightMode=0,freightSort='perMinute'
+function freightPanel(root,rows){
+ const box=add(root,'section','','freight')
+ const tools=add(box,'div','','freightTools')
+ const tabs=['Грузы','Маршруты'].map((name,i)=>{
+  const button=add(tools,'button',name)
+  button.onclick=()=>{freightMode=i;render()}
+  return button
+ })
+ const sort=add(tools,'select')
+ sort.setAttribute('aria-label','Сортировка доставок')
+ for(const [k,v] of Object.entries({perMinute:'Доход за минуту',perKm:'Доход за км',pay:'Общий доход',count:'Число рейсов'}))add(sort,'option',v).value=k
+ sort.value=freightSort;sort.onchange=()=>{freightSort=sort.value;render()}
+ const hint=add(box,'p'),wrap=add(box,'div','','catch-scroll')
+ function render(){
+  tabs.forEach((b,i)=>b.setAttribute('aria-pressed',String(i===freightMode)))
+  const items=freightGroups(rows,freightMode).sort((a,b)=>(b[freightSort]??-1)-(a[freightSort]??-1))
+  const n=items.reduce((s,g)=>s+g.count,0)
+  hint.textContent=n?'Учтено '+n+' из '+rows.length+' записей без повторов. '+(freightMode?'Маршрут определяется по пункту доставки и расстоянию. ':'')+'Доход указан до расходов на топливо.':'Для статистики синхронизируйте рейсы из FishHUD 6.7.7 или новее.'
+  wrap.replaceChildren()
+  if(!n)return
+  const table=add(wrap,'table','','catches')
+  const head=table.createTHead().insertRow()
+  for(const name of [freightMode?'Пункт доставки':'Груз','Рейсы','Км','В пути','Литры','Отлично','Доход','$/км','$/мин'])add(head,'th',name).scope='col'
+  const body=table.createTBody()
+  for(const g of items){
+   const tr=body.insertRow()
+   add(tr,'th',g.key).scope='row'
+   for(const v of [g.count,roadNumber(g.km),g.seconds?roadTime(g.seconds):'—',Number.isFinite(g.fuel)?g.fuel:'—',g.ratings?g.excellent+' / '+g.ratings:'—',money(g.pay),g.perKm==null?'—':money(Math.round(g.perKm)),g.perMinute==null?'—':money(Math.round(g.perMinute))])add(tr,'td',String(v))
+  }
+ }
+ render()
+}
 function roadTable(session,rows,offset){
  const drive=rows[0].job==='drive'
  const wrap=add(session,'div','','catch-scroll')
@@ -496,7 +548,14 @@ function roadTable(session,rows,offset){
    add(line,'td',litres!=null&&r.quantity?roadNumber(litres/r.quantity,3):'—')
    add(line,'td',litres!=null&&r.seconds?roadNumber(60*litres/r.seconds,3):'—')
   }else{
-   add(line,'td',r.clock||'Рейс №'+(rows.length-i))
+   const cell=add(line,'td',r.clock||'Рейс №'+(rows.length-i))
+   const d=r.delivery
+   if(d){
+    cell.classList.add('shipment')
+    add(cell,'strong',d.cargo||'Груз не определён')
+    add(cell,'small',[d.destination,d.rating,d.fuel==null?'':d.fuel+' л'].filter(Boolean).join(' · '))
+    add(cell,'small',[d.basePay==null?'':'База '+money(d.basePay*100),d.bonus?'Бонус '+money(d.bonus*100):'',d.timeBonus==null?'':'За время +'+d.timeBonus+' навыка',d.xp==null?'':d.xp+' опыта',d.skill==null?'':d.skill+' навыка всего'].filter(Boolean).join(' · '))
+   }
    add(line,'td',roadTime(r.seconds))
    add(line,'td',roadNumber(r.quantity))
    add(line,'td',r.quantity?money(Math.round(r.pay/r.quantity)):'—')
@@ -573,6 +632,7 @@ function historyRows(){
   const box=add(stats,'article');add(box,'span',label);add(box,'strong',String(value))
  }
  fitStats()
+ if(job.value==='truck'&&list.length)freightPanel(root,list)
  if(!list.length)add(root,'span','Записей нет')
  for(const [day,group] of Object.entries(Object.groupBy(list,r=>r.day))){
   const d=add(root,'details');d.dataset.day=day;d.open=opened.includes(day)

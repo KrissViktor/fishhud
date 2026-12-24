@@ -603,6 +603,7 @@ partial class Fish {
   if(args.Length==3&&args[0]=="--assist-test")return AssistTest(args);
   if(args.Length==2&&args[0]=="--listings-test")return ListingsTest(args[1]);
   if(args.Length>1&&args[0]=="--buyer-test")return BuyerTest(args);
+  if(args.Length==2&&args[0]=="--cargo")return Overlay.CargoTest(args[1]);
   if(args.Length==2&&args[0]=="--gauge")return Overlay.GaugeTest(args[1]);
   bool test=args.Contains("--test");
   try{

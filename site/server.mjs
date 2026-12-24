@@ -37,7 +37,7 @@ const digest=s=>createHash('sha256').update(s).digest('hex')
 const db=new DatabaseSync(process.env.HUD_DB||'hud.sqlite')
 db.exec('PRAGMA foreign_keys=ON; CREATE TABLE IF NOT EXISTS owners(id INTEGER PRIMARY KEY AUTOINCREMENT, hash TEXT UNIQUE, nick TEXT, job TEXT, seen INTEGER); CREATE TABLE IF NOT EXISTS events(owner INTEGER REFERENCES owners ON DELETE CASCADE,id TEXT, day TEXT,job TEXT,label TEXT,pay INTEGER,quantity REAL,seconds INTEGER,photo BLOB,PRIMARY KEY(owner,id))')
 const sql=s=>db.prepare(s)
-for(const col of ['sessionStart','clock','fish']){
+for(const col of ['sessionStart','clock','fish','delivery']){
  if(!sql('PRAGMA table_info(events)').all().some(c=>c.name===col))db.exec('ALTER TABLE events ADD COLUMN '+col+' TEXT')
 }
 if(!sql('PRAGMA table_info(owners)').all().some(c=>c.name==='staticId'))db.exec('ALTER TABLE owners ADD COLUMN staticId TEXT')
@@ -380,7 +380,7 @@ const server=createServer(async(req,res)=>{
    clients:issuer(session.id)?sql("SELECT d.owner,substr(d.code,1,10) AS pc,s.version,s.lastSync,s.offline FROM devices d LEFT JOIN hud_sync s ON s.device=d.hash ORDER BY s.lastSync DESC").all():undefined,
    canIssue:issuer(session.id),requests:issuer(session.id)?requestsForAdmin():[],photos:sql('SELECT owner,car,slot FROM carphotos').all(),canRemove:admin(session.id),viewer:session.id,icons:sql('SELECT name FROM icons').all().map(r=>r.name),
    owners:sql('SELECT id,nick,job,seen,staticId FROM owners WHERE seen>0 OR EXISTS(SELECT 1 FROM events WHERE owner=owners.id)').all(),
-   rows:sql('SELECT owner,id,day,job,label,pay,quantity,seconds,sessionStart,clock,fish,photo IS NOT NULL AS shot FROM events ORDER BY day DESC,sessionStart DESC,clock DESC').all().map(r=>({...r,fish:JSON.parse(r.fish)})),
+   rows:sql('SELECT owner,id,day,job,label,pay,quantity,seconds,sessionStart,clock,fish,delivery,photo IS NOT NULL AS shot FROM events ORDER BY day DESC,sessionStart DESC,clock DESC').all().map(r=>({...r,fish:JSON.parse(r.fish),delivery:JSON.parse(r.delivery)})),
    prices:withFishMarket(sql('SELECT * FROM prices ORDER BY name').all()),
    changes:sql('SELECT * FROM price_log WHERE changed>? ORDER BY changed DESC').all(Date.now()-day),
    now:Date.now()
@@ -556,7 +556,7 @@ const server=createServer(async(req,res)=>{
   sql('DELETE FROM browser_sessions WHERE device=? AND login<>? AND login<>\'password\'').run(auth,login)
   for(const [k,v] of tickets)if(v.device===auth&&v.login!==login)tickets.delete(k)
  }
- const put=sql('INSERT INTO events(owner,id,day,job,label,pay,quantity,seconds,sessionStart,clock,fish) VALUES(?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT(owner,id) DO UPDATE SET fish=coalesce(excluded.fish,events.fish),pay=CASE WHEN excluded.fish IS NULL AND events.fish IS NOT NULL THEN events.pay ELSE excluded.pay END,label=excluded.label,quantity=excluded.quantity,seconds=excluded.seconds,sessionStart=coalesce(excluded.sessionStart,events.sessionStart),clock=coalesce(excluded.clock,events.clock)')
+ const put=sql('INSERT INTO events(owner,id,day,job,label,pay,quantity,seconds,sessionStart,clock,fish,delivery) VALUES(?,?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT(owner,id) DO UPDATE SET delivery=coalesce(excluded.delivery,events.delivery),fish=coalesce(excluded.fish,events.fish),pay=CASE WHEN excluded.fish IS NULL AND events.fish IS NOT NULL THEN events.pay ELSE excluded.pay END,label=excluded.label,quantity=excluded.quantity,seconds=excluded.seconds,sessionStart=coalesce(excluded.sessionStart,events.sessionStart),clock=coalesce(excluded.clock,events.clock)')
  db.exec('BEGIN')
  try{
   const version=typeof body.version==='string'&&/^\d{1,4}\.\d{1,4}\.\d{1,4}$/.test(body.version)?body.version:null
@@ -584,7 +584,14 @@ const server=createServer(async(req,res)=>{
     pay=released?0:paid??estimate??0
     fish=JSON.stringify({released,paid,estimate,rate,approx})
    }
-   put.run(owner,id,e.day,e.job,e.label,pay,e.quantity,e.seconds,e.sessionStart??null,e.clock??null,fish)
+   let delivery=null
+   if(e.job==='truck'&&e.delivery!=null){
+    const d=e.delivery,detail={}
+    for(const k of ['cargo','destination','rating'])detail[k]=clean(d[k])?d[k].trim():null
+    for(const k of ['fuel','basePay','bonus','skill','xp','timeBonus'])detail[k]=Number.isSafeInteger(d[k])&&d[k]>=0&&d[k]<=100000000?d[k]:null
+    delivery=JSON.stringify(detail)
+   }
+   put.run(owner,id,e.day,e.job,e.label,pay,e.quantity,e.seconds,e.sessionStart??null,e.clock??null,fish,delivery)
   }
   if(!body.shots)sql('UPDATE events SET photo=NULL WHERE owner=? AND photo IS NOT NULL').run(owner)
   db.exec('COMMIT')

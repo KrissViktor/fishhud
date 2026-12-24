@@ -172,6 +172,17 @@ try{
  const newFish=['Зеркальный карп','Сазан','Голавль','Стерлядь'].map((name,i)=>({name,base:0,cents:[58,63,76,98][i]}))
  const fishSnapshot=await (await post('/prices',{changes:newFish})).json()
  for(const fish of newFish)assert.equal(fishSnapshot.prices.find(p=>p.name===fish.name).cents,fish.cents)
+ const delivery={cargo:'Моторное масло',destination:'Шоссе Сенора',fuel:4,basePay:12287,bonus:0,timeBonus:6,skill:30,xp:3,rating:'ОТЛИЧНО'}
+ const truck={...row,job:'truck',id:'t123456',pay:12287,quantity:12,seconds:637,...timing}
+ for(const event of [{...truck,delivery},truck]){
+  assert.equal((await post('/sync',{...info,shots:false,data:[event]})).status,200)
+  assert.deepEqual((await (await get('/data')).json()).rows.find(r=>r.id===truck.id).delivery,delivery)
+ }
+ const app=readFileSync(new URL('./app.js',import.meta.url),'utf8')
+ const groups=Function('roadNumber',app.slice(app.indexOf('function freightGroups'),app.indexOf('let freightMode'))+';return freightGroups')(String)
+ const a={...truck,delivery,pay:1228700}
+ const [g]=groups([a,{...a,pay:8700},{...a,clock:'20:00:00'}],true)
+ assert.equal(g.count,2);assert.equal(g.perKm,a.pay/12);assert.equal(g.perMinute,60*a.pay/637)
  const car='1234567812345678'
  await post('/sync',{...info,data:[{...row,job:'drive',id:'d20261219'+car}]})
  const url='/car/1/'+car+'/1'

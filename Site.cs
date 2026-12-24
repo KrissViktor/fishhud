@@ -18,6 +18,8 @@ class Activity {
  public string sessionStart,clock;
  public decimal pay,quantity;
  public object fish;
+ public Overlay.Delivery delivery;
+ [ScriptIgnore] public int skill,xp;
  public int seconds;
  [ScriptIgnore] public string file;
  public bool? hasPhoto;
@@ -49,7 +51,7 @@ partial class Overlay {
   }
   foreach(var t in trips){
    var at=new DateTime(t.time,DateTimeKind.Utc);
-   yield return new Activity{id="t"+t.time,day=at.ToLocalTime().ToString("yyyy-MM-dd"),job="truck",clock=at.ToLocalTime().ToString("HH:mm:ss",CultureInfo.InvariantCulture),sessionStart=new DateTime(t.session>0&&t.session<=DateTime.MaxValue.Ticks?t.session:t.time,DateTimeKind.Utc).ToLocalTime().ToString("yyyy-MM-dd'T'HH:mm:ss",CultureInfo.InvariantCulture),label="Рейс · "+t.km+" км",quantity=t.km,pay=t.pay,seconds=Math.Max(0,t.seconds),file=t.path};
+   yield return new Activity{id="t"+t.time,day=at.ToLocalTime().ToString("yyyy-MM-dd"),job="truck",skill=(int)t.skill,xp=(int)t.xp,clock=at.ToLocalTime().ToString("HH:mm:ss",CultureInfo.InvariantCulture),sessionStart=new DateTime(t.session>0&&t.session<=DateTime.MaxValue.Ticks?t.session:t.time,DateTimeKind.Utc).ToLocalTime().ToString("yyyy-MM-dd'T'HH:mm:ss",CultureInfo.InvariantCulture),label="Рейс · "+t.km+" км",quantity=t.km,pay=t.pay,seconds=Math.Max(0,t.seconds),file=t.path};
   }
  }
 }
@@ -168,6 +170,8 @@ partial class Fish {
    string who=nickname,job=Modes[mode];
    bool shots=pictures;
    string ticket=await Task.Run(delegate{
+    foreach(var row in data)if(row.job=="truck")
+     row.delivery=Overlay.Details(row.file,(long)row.pay,row.skill,row.xp);
     if(shots)foreach(var row in data){
      row.hasPhoto=false;
      if(!File.Exists(row.file))continue;
