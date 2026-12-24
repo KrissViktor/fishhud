@@ -180,7 +180,8 @@ partial class Overlay {
    samples.Add(totalFuel/runKm);if(samples.Count>24)samples.RemoveAt(0);
   }
   if(!v.wholeKm||v.speed>=0){
-   if(v.speed>0||v.speed<0&&km>0){moving+=dt;peak=Math.Max(peak,v.speed>=0?v.speed:3600*km/dt);}
+   if(v.speed>0||v.speed<0&&km>0){moving+=dt;if(v.speed>0&&car.speed>0&&Math.Abs(v.speed-car.speed)<=35)
+     peak=Math.Max(peak,Math.Max(v.speed,car.speed));}
    else{stopped+=dt;idleFuel+=used;}
   }
  }
@@ -200,12 +201,18 @@ partial class Overlay {
   string money=Fish.CostLitre>0?"  ·  $"+(totalFuel*Fish.CostLitre).ToString("N0")+(rate>0?"  ·  $"+(rate*Fish.CostLitre).ToString("F1")+"/км":""):"";
   string text="Поездка   "+runKm.ToString("F2")+" км"+money;
   if(v.speed>=0)text+="\nСкорость   "+v.speed+" км/ч";
-  if(moving+stopped>0)text+=string.Format("\nДвижение {0:F1} мин   ·   Простой {1:F1} мин\nСредняя ≈ {2:F0}   ·   Пик ≈ {3:F0} км/ч\nНа холостом ходу ≈ {4} л",moving/60,stopped/60,runKm*3600/(moving+stopped),peak,idleFuel);
+  if(moving+stopped>0)text+=string.Format("\nДвижение {0:F1} мин   ·   Простой {1:F1} мин\nСредняя ≈ {2:F0}   ·   Пик {3}\nНа холостом ходу ≈ {4} л",moving/60,stopped/60,runKm*3600/(moving+stopped),peak>0?peak.ToString("F0")+" км/ч":"—",idleFuel);
   else if(v.wholeKm)text+="\nОдометр с шагом 1 км · скорость недоступна";
   Set("detailDrive",text);
  }
  static Bitmap GaugeFrame(Bitmap src){
   var b=new Bitmap(src,W,H);var z=Fish.GaugeZone;
+  // Preserve the HUD aspect ratio on ultrawide and narrow windows.
+  if(z==null&&Math.Abs(src.Width/(double)src.Height-W/(double)H)>.01){
+   int side=Math.Min(src.Width,(int)Math.Round(src.Height*1152d/H));
+   using(var g=System.Drawing.Graphics.FromImage(b))
+    g.DrawImage(src,new RectI(W-1152,H-1152,1152,1152),new RectI(src.Width-side,src.Height-side,side,side),System.Drawing.GraphicsUnit.Pixel);
+  }
   if(z!=null)using(var g=System.Drawing.Graphics.FromImage(b))g.DrawImage(src,new RectI(W-600,H-600,600,600),Fish.Zone(src,z),System.Drawing.GraphicsUnit.Pixel);
   return b;
  }
