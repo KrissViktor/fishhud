@@ -127,6 +127,8 @@ for(int k=0;k<repeat;k++)g.DrawImage(m,20+k*(w+10)*scale,20,w*scale,h*scale);
 return Regex.Replace(Recognize(z),@"\s","");}}
  // The compact dial has a short line between fuel and capacity, and five boxed digits.
  static string ClassicNumber(Bitmap b,int x,int y,int threshold){
+  string matched=Fish.TemplateNumber(b,new Rectangle(x-33,y-13,66,26),@"^\d{1,4}$",threshold);
+  if(matched!="")return matched;
   foreach(int scale in new[]{2,3,4}){
    string s=ReadMaskedStrip(b,x-33,y-13,66,26,threshold,scale,3);
    var m=Regex.Match(s,@"^(\d{1,4})\1\1$");

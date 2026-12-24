@@ -115,17 +115,21 @@ partial class Overlay {
  else groups[groups.Count-1]=Rectangle.Union(groups.Last(),col);
  last=x;
  }
- var plus=groups.Where(r=>r.Height>=12&&r.Height<=18&&r.Width>=11).ToArray();
+ // At 1080p the thin horizontal stroke can shrink to 9 pixels after scaling.
+ var plus=groups.Where(r=>r.Height>=12&&r.Height<=18&&
+  (r.Width>=11||(r.Width>=9&&HasCross(b,r)))).ToArray();
  if(plus.Length!=3)return "";
  var dollar=groups.FirstOrDefault(r=>r.Left>plus[2].Right);
  if(dollar.Height<23||dollar.Left>925)return "";
- string km=Digits(b,663,kmTop,199,40,false);
+ string km=Fish.TemplateNumber(b,new Rectangle(663,kmTop,199,40),@"^\d{1,4}(\.\d{1,2})?$");
+ bool matchedKm=km!="";
+ if(!matchedKm)km=Digits(b,663,kmTop,199,40,false);
  if(km==""){
  int left=862,right=0;
  for(int x=663;x<862;x++)for(int y=kmTop;y<kmTop+40;y++)if(b.GetPixel(x,y).R>125){left=Math.Min(left,x);right=Math.Max(right,x);}
  if(right>=left&&right-left<19)km=Digits(b,left-3,kmTop,right-left+7,40,false);
  }
- {
+ if(!matchedKm){
  foreach(int zoom in new[]{1,2,3,4}){
  var raw=Fish.Read(b,new Rectangle(650,kmTop,265,48),zoom);
  var match=Regex.Match(raw,@"(\d{1,4}(?:[.,]\d{1,2})?)\s*[кk][мm]",RegexOptions.IgnoreCase);
@@ -152,6 +156,18 @@ partial class Overlay {
  return string.Join("|",km,skill,xp,pay);
  }
 
+ static bool HasCross(Bitmap b,Rectangle r){
+  int horizontal=0,vertical=0;
+  for(int x=r.Left;x<r.Right;x++){
+   var c=b.GetPixel(x,r.Top+r.Height/2);
+   if(c.G-c.R>40)horizontal++;
+  }
+  for(int y=r.Top;y<r.Bottom;y++){
+   var c=b.GetPixel(r.Left+r.Width/2,y);
+   if(c.G-c.R>40)vertical++;
+  }
+  return horizontal>=r.Width*2/3&&vertical>=r.Height*2/3;
+ }
  static IEnumerable<string> DurationCandidates(Bitmap panel,int y){
  yield return ReadPart(panel,660,y+29,255,40);
  foreach(int threshold in new[]{140,110,170})yield return ReadMaskedStrip(panel,660,y+28,255,48,threshold,2,1);
@@ -162,6 +178,7 @@ partial class Overlay {
  if(y<0)return -1;
  foreach(string raw in DurationCandidates(panel,y)){
  string text=Regex.Replace(raw.ToLowerInvariant(),@"\s","");
+ text=Regex.Replace(text,@"[оo](?=[сc]$)","0");
  var m=Regex.Match(text,@"^(?:(\d{1,2})[чh])?(?:(\d{1,3})[мm])?(?:(\d{1,2})[сc])?$");
  if(!m.Success||text=="")continue;
  int seconds=int.Parse("0"+m.Groups[3].Value);

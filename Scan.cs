@@ -122,6 +122,16 @@ partial class Fish {
   }finally{b.UnlockBits(data);}
   return fields;
  }
+ static string WeightDigits(Bitmap b,Rectangle card,Rectangle field){
+  const string pattern=@"^\d{1,4}\.\d{1,3}$";
+  var value=TemplateNumber(b,field,pattern);
+  if(value!=""||card.Width<700)return value;
+  using(var small=new Bitmap(card.Width/2,card.Height/2)){
+   var area=new Rectangle(0,0,small.Width,small.Height);
+   using(var g=Graphics.FromImage(small))g.DrawImage(b,area,card,GraphicsUnit.Pixel);
+   return TemplateNumber(small,FindText(small,area)[2],pattern);
+  }
+ }
  static Catch ParseCard(Bitmap b,Rectangle r){
   var fields=FindText(b,r);
   int textScale=Math.Max(1,Math.Min(6,1800/r.Width));
@@ -133,7 +143,8 @@ partial class Fish {
    var title=Clean(Read(b,fields[1],textScale));
    name=prices.Keys.FirstOrDefault(x=>Clean(x)==title);
    if(name!=null){
-    string weight=Read(b,fields[2],textScale).Trim();
+    string weight=WeightDigits(b,r,fields[2]);
+    if(weight=="")weight=Read(b,fields[2],textScale).Trim();
     if(Regex.IsMatch(weight,@"^\d{1,4}[.,]\d{1,3}$"))Number(weight,out kg);
     else if(Regex.IsMatch(weight,@"^\d{3,5}$")&&Read(b,fields[2],textScale+1).Trim()==weight)compact=weight;
    }
@@ -303,12 +314,27 @@ partial class Fish {
    trace.Enqueue(now.ToString("HH:mm:ss")+"  "+text);
   }
  }
+ static DateTime nextScanError;
+ static void ScanError(string stage,string size,Exception error){
+  string detail=stage+" · "+size+" · "+error.GetType().Name+" "+error.HResult.ToString("X8");
+  RoadTrace(detail);
+  var now=DateTime.UtcNow;
+  if(now<nextScanError)return;
+  nextScanError=now.AddSeconds(5);
+  try{
+   string path=Path.Combine(folder,"scan-errors.log");
+   if(File.Exists(path)&&new FileInfo(path).Length>262144)File.WriteAllText(path,"");
+   File.AppendAllText(path,now.ToLocalTime().ToString("s")+" "+detail+Environment.NewLine);
+  }catch(Exception logError){RoadTrace("Журнал "+logError.GetType().Name);}
+ }
  static bool busy;
  static Catch current;
  static int missing;
  static async void Scan(object sender,EventArgs e){
   if(clearing||busy||panel!=null)return;
   busy=true;
+  string stage="Поиск игры",size="—";
+  bool noShot=false;
   Action roadUpdate=null,assist=null;
   try{
    var window=FindGame();
@@ -338,9 +364,11 @@ partial class Fish {
    if(requested)cacheKey=null;
    if(requested)Get<System.Windows.Controls.TextBlock>(hud,"auto").Text="Откройте лавку продажи";
    var c=await System.Threading.Tasks.Task.Run(delegate{
+    stage="Захват кадра";
     using(var b=Capture(window)){
      if(b==null){RoadTrace("Нет нового кадра");return previous;}
-     received=true;frameAt=DateTime.UtcNow;resolution=b.Width+" × "+b.Height;
+     received=true;frameAt=DateTime.UtcNow;size=resolution=b.Width+" × "+b.Height;
+     stage="Проверка интерфейса";
      if(scanning){
       if(!hidden&&listingCatalog!=null)listings=ReadListings(b,false,generation);
       return previous;
@@ -358,19 +386,24 @@ partial class Fish {
      if(mode!=0||waiting)roadUpdate=driver.CheckRoad(b,dark);
      if(checkNumber)number=ReadNumber(b);
      found=Market(b,false);
+     stage="Поиск карточки улова";
      r=Locate(b);
      if(r.IsEmpty){if(roadUpdate==null&&found==null)roadUpdate=driver.CheckRoad(b,dark);return previous;}
      if(previous!=null){if(roadUpdate==null&&found==null)roadUpdate=driver.CheckRoad(b,dark);return previous;}
+     stage="Распознавание улова";
      var item=ParseCard(b,r);
      if(roadUpdate==null&&item==null&&found==null)roadUpdate=driver.CheckRoad(b,dark);
      if(item!=null){
       item.At=at;item.Shot=Path.Combine(folder,Guid.NewGuid()+".jpg");
-      SaveShot(b,r,item.Shot);
+      stage="Запись улова";
       Save(item);
+      try{SaveShot(b,r,item.Shot);}
+      catch(Exception shotError){noShot=true;ScanError("Снимок улова",size,shotError);}
      }
      return item;
     }
    });
+   stage="Обновление панели";
    if(generation!=scanGeneration)return;
    if(scanning){
     Phone(false);
@@ -396,11 +429,11 @@ partial class Fish {
    }
    missing=0;
    if(c==null){Get<System.Windows.Controls.TextBlock>(hud,"auto").Text="Не прочитано · "+Shortcut(0);return;}
-   if(current==null){catchAt=DateTime.UtcNow;if(mode!=3)Switch(0);current=c;Add(c);RebuildProfile();Refresh();Get<System.Windows.Controls.TextBlock>(hud,"auto").Text="●  Автозапись включена";}
+   if(current==null){catchAt=DateTime.UtcNow;if(mode!=3)Switch(0);current=c;Add(c);RebuildProfile();Refresh();Get<System.Windows.Controls.TextBlock>(hud,"auto").Text=noShot?"Улов записан без снимка":"●  Автозапись включена";}
   }catch(Exception ex){
    if(roadUpdate!=null)try{roadUpdate();}catch(Exception roadError){RoadTrace("Транспорт "+roadError.GetType().Name);}
-   RoadTrace("Ошибка "+ex.GetType().Name+" "+ex.HResult);
-   Get<System.Windows.Controls.TextBlock>(hud,"auto").Text=engine==null?"Проверьте русский OCR Windows":"Ошибка записи · "+Shortcut(0);
+   ScanError(stage,size,ex);
+   Get<System.Windows.Controls.TextBlock>(hud,"auto").Text=stage+" · ошибка · "+Shortcut(0);
    System.Diagnostics.Debug.WriteLine(ex);
   }finally{busy=false;}
  }

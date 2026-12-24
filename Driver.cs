@@ -163,6 +163,17 @@ partial class Overlay : IDisposable {
    if(measure!=null)measure();
   };
  }
+ internal static int TestReceipt(string path){
+  using(var frame=new Bitmap(path))
+  using(var panel=FindReceipt(frame)){
+   if(panel==null){System.IO.File.WriteAllText("receipt.log","No panel");return 1;}
+   using(var crop=panel.Clone(new Rectangle(0,60,960,825),panel.PixelFormat)){
+    var data=Receipt(crop);
+    System.IO.File.WriteAllText("receipt.log",data+" seconds="+Duration(panel));
+    return Trip.Parse(data)==null?1:0;
+   }
+  }
+ }
  internal static int TestReports(string path){
   int checks=0;
   int successes=0;

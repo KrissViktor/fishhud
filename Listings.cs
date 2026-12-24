@@ -64,9 +64,70 @@ partial class Fish {
   return rows;
  }
  static Dictionary<string,byte[]> listingDigits;
- static string ListingPrice(Bitmap b,int x,int y,int w,int h){
+ static void LoadDigitMasks(){
   if(listingDigits==null)using(var reader=new StreamReader(typeof(Fish).Assembly.GetManifestResourceStream("listingDigits.json")))
    listingDigits=new System.Web.Script.Serialization.JavaScriptSerializer().Deserialize<Dictionary<string,string>>(reader.ReadToEnd()).ToDictionary(p=>p.Key,p=>Convert.FromBase64String(p.Value));
+ }
+ // Match entire numeric fields at several contrast levels. Reject clipped or ambiguous runs.
+ internal static string TemplateNumber(Bitmap b,Rectangle r,string pattern,int contrast=150){
+  if(r.Width<4||r.Height<6||r.Left<0||r.Top<0||r.Right>b.Width||r.Bottom>b.Height)return "";
+  string result=MatchNumber(b,r,pattern,contrast);
+  if(result!=""||r.Width>240||r.Height>90)return result;
+  foreach(double scale in new[]{3.0,2.0,0.6667,0.5}){
+   if(scale<1&&r.Height<32)break;
+   using(var big=new Bitmap((int)Math.Round(r.Width*scale),(int)Math.Round(r.Height*scale))){
+    var bounds=new Rectangle(0,0,big.Width,big.Height);
+    using(var g=Graphics.FromImage(big))g.DrawImage(b,bounds,r,GraphicsUnit.Pixel);
+    result=MatchNumber(big,bounds,pattern,contrast);
+    if(result!="")break;
+   }
+  }
+  return result;
+ }
+ static string MatchNumber(Bitmap b,Rectangle r,string pattern,int contrast){
+  LoadDigitMasks();
+  int w=r.Width,h=r.Height;
+  var a=new byte[w,h];
+  for(int x=0;x<w;x++)for(int y=0;y<h;y++)a[x,y]=b.GetPixel(r.X+x,r.Y+y).G;
+  string candidate=null;
+  int hits=0;
+  foreach(int shift in new[]{0,-22,22,42,-40}){
+   int threshold=contrast+shift;
+   if(threshold<60||threshold>240)continue;
+   string s="";
+   int height=0,baseLine=0;
+   for(int x=0;x<w;x++){
+    int l=x,t=h,d=-1;
+    for(;x<w;x++){
+     bool ink=false;
+     for(int y=0;y<h;y++)if(a[x,y]>threshold){ink=true;t=Math.Min(t,y);d=Math.Max(d,y);}
+     if(!ink)break;
+    }
+    if(d<0)continue;
+    int gw=x-l,gh=d-t+1;
+    if(l==0||x==w||t==0||d==h-1){s="";break;}
+    if(height>0&&gh<=height*.46&&gw<=height*.38&&Math.Abs(d-baseLine)<=height*.35){
+     s+=".";continue;
+    }
+    if(gh<6||gh<h*.23||gw>gh*1.14||gw<gh*.21||
+       (height>0&&(Math.Abs(gh-height)>height*.28||Math.Abs(d-baseLine)>height*.23))){s="";break;}
+    var sample=new byte[192];
+    for(int u=0;u<12;u++)for(int v=0;v<16;v++)
+     sample[v*12+u]=a[l+(2*u+1)*gw/24,t+(2*v+1)*gh/32];
+    var digit=BuyerMatch(sample,listingDigits,55,7);
+    if(digit==null){s="";break;}
+    if(digit!="$"&&height==0){height=gh;baseLine=d;}
+    s+=digit;
+   }
+   if(s==""||!Regex.IsMatch(s,pattern))continue;
+   if(candidate!=null&&candidate!=s)return "";
+   candidate=s;hits++;
+  }
+  return hits>=2?candidate:"";
+ }
+ static string ListingPrice(Bitmap b,int x,int y,int w,int h){
+  string stable=TemplateNumber(b,new Rectangle(x,y,w,h),@"^\$[1-9]\d{0,8}$");
+  if(stable!="")return stable;
   var a=new byte[w,h];
   for(int i=0;i<w;i++)for(int j=0;j<h;j++)a[i,j]=b.GetPixel(x+i,y+j).G;
   foreach(int threshold in new[]{145,170,195,120,155,185,205,215,135,110,160,165,175,180,190,200,220,225,230,235,240}){
