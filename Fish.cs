@@ -67,19 +67,28 @@ partial class Fish {
   return "✓ "+c.Name+" "+(c.Approx?"≈ ":"")+(c.Grams/1000m).ToString("0.###")+" кг — "+
    (c.Value.HasValue?c.Value.Value.ToString("#,0.##")+" $":"нет цены");
  }
+ static double receiptBottom;
+ static Rectangle receiptArea;
+ static System.Windows.Point ReceiptPoint(Rectangle area,double dx,double dy,double bottom,double width,double height){
+  return new System.Windows.Point((area.Left+area.Width*.5)*dx-width*.5,
+   Math.Max(area.Top*dy,Math.Min((area.Top+area.Height*bottom)*dy+16,area.Bottom*dy-height-6)));
+ }
  static void PositionReceipt(){
   var a=receiptAnchor;
   if(a==null||!a.IsVisible||(a!=hud&&mode!=1)){
    receiptTimer.Stop();receiptToast.Hide();receiptAnchor=null;return;
   }
-  var area=SystemParameters.WorkArea;
-  double h=receiptToast.ActualHeight,bottom=a.Top+a.ActualHeight;
-  double gap=96*2/2.54;
-  receiptToast.Left=a.Left;
-  receiptToast.Top=bottom+h<=area.Bottom?Math.Min(bottom+gap,area.Bottom-h):
-   Math.Max(area.Top,a.Top-h-gap);
+  var dpi=PresentationSource.FromVisual(a).CompositionTarget.TransformFromDevice;
+  var point=ReceiptPoint(receiptArea,dpi.M11,dpi.M22,receiptBottom,receiptToast.Width,receiptToast.ActualHeight);
+  receiptToast.Left=point.X;
+  receiptToast.Top=point.Y;
  }
- internal static void ShowReceipt(Window anchor,string message){
+ internal static void ShowReceipt(Window anchor,string message,double bottom){
+  ShowReceipt(anchor,message,bottom,GameArea(target));
+ }
+ static void ShowReceipt(Window anchor,string message,double bottom,Rectangle area){
+  if(area.IsEmpty)return;
+  receiptArea=area;receiptBottom=bottom;
   if(anchor==null||!anchor.IsVisible)return;
   if(receiptToast==null){
    receiptToast=Layer("<TextBlock Name='confirmation' Foreground='{DynamicResource HudToast}' TextWrapping='Wrap' FontWeight='SemiBold' TextAlignment='Center'/>",HudWidth,true);
@@ -871,7 +880,14 @@ partial class Fish {
        if(PurgeShots(true)!=2||File.Exists(receipt)||!File.Exists(Path.ChangeExtension(receipt,"trip")))throw new Exception("cache");
        File.Delete(Path.ChangeExtension(receipt,"trip"));Directory.Delete(cacheDir);
        CheckSalePlan();TestThemes();CheckLayout();CheckCards(args.Contains("--cards"));
-       hud.Show();ShowReceipt(hud,msg);
+       foreach(int hgt in new[]{1080,1440,2160}){
+        var box=new Rectangle(80,26,hgt*16/9,hgt);
+        foreach(double scale in new[]{1.0,.8,.5}){
+         var p=ReceiptPoint(box,scale,scale,.77,320,48);
+         if(Math.Abs(p.X+160-(80+box.Width*.5)*scale)>.01||p.Y<(26+hgt*.77)*scale||p.Y+48>box.Bottom*scale)throw new Exception("Receipt position");
+        }
+       }
+       hud.Show();ShowReceipt(hud,msg,.77,new Rectangle(0,0,1920,1080));
        if(!receiptToast.IsVisible||Get<TextBlock>(receiptToast,"confirmation").Text!=msg)throw new Exception("Receipt display");
        hud.Hide();PositionReceipt();
        if(receiptToast.IsVisible)throw new Exception("Receipt dismissal");

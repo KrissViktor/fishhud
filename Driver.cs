@@ -101,6 +101,11 @@ partial class Overlay : IDisposable {
  }
  // Find the solid strip above the rating banner, then the top of the card.
  static Bitmap FindReceipt(Bitmap frame){
+  double bottom;
+  return FindReceipt(frame,out bottom);
+ }
+ static Bitmap FindReceipt(Bitmap frame,out double bottom){
+  bottom=1670.0/H;
   int w=frame.Width,h=frame.Height,mid=w/2;
   Func<int,int,bool> dark=(x,y)=>{
    var c=frame.GetPixel(x,y);
@@ -119,6 +124,7 @@ partial class Overlay : IDisposable {
    while(top>0&&dark(l+width/25,top-1)&&dark(r-width/25,top-1))top--;
    if(top<h*.18||top>h*.32)continue;
    float unit=width/960f;
+   bottom=(top+(1180-14.615)*unit)/h;
    var result=new Bitmap(960,1180);
    using(var g=Graphics.FromImage(result))
     g.DrawImage(frame,new Rectangle(0,0,960,1180),new RectangleF(l,top-14.615f*unit,width,1180*unit),GraphicsUnit.Pixel);
@@ -133,7 +139,8 @@ partial class Overlay : IDisposable {
    dark=hits>=36;
   }
   for(int attempt=dark?0:1;attempt<2;attempt++){
-   var panel=attempt==0?RegionOf(frame,new Rectangle(1440,490,960,1180)):FindReceipt(frame);
+   double bottom=1670.0/H;
+   var panel=attempt==0?RegionOf(frame,new Rectangle(1440,490,960,1180)):FindReceipt(frame,out bottom);
    if(panel==null)break;
    dark=true;
    try{
@@ -149,7 +156,7 @@ partial class Overlay : IDisposable {
      int duration=Duration(panel);
      Action gauges=null;
      try{gauges=Measure(frame);}catch(Exception e){Fish.RoadTrace("приборы "+e.GetType().Name);}
-     return delegate{using(panel){absent=0;SaveReceipt(panel,data,duration,key);}if(gauges!=null)gauges();};
+     return delegate{using(panel){absent=0;SaveReceipt(panel,data,duration,key,bottom);}if(gauges!=null)gauges();};
     }
    }catch{panel.Dispose();throw;}
    panel.Dispose();

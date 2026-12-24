@@ -241,7 +241,7 @@ partial class Overlay {
  internal void Expire(long now){
  if(session!=0&&(trips.Count==0||now-trips.Last().time>=TimeSpan.TicksPerHour))ResetTrips();
  }
- internal void SaveReceipt(Bitmap panel,string data,int duration,int key){
+ internal void SaveReceipt(Bitmap panel,string data,int duration,int key,double bottom){
 
  if(data=="")return;
  var t=Trip.Parse(data);
@@ -265,7 +265,7 @@ partial class Overlay {
  }catch(Exception){note="Ошибка записи отчёта";Invalidate();return;}
  Fish.RoadTrace("Рейс сохранён · "+t.km+" км · $"+t.pay);
  session=t.session;trips.Add(t);savedReceipt=key;latched=true;note="";SaveTrips();Invalidate();Fish.Switch(1);
- Fish.ShowReceipt(card,"✓ Рейс засчитан");
+ Fish.ShowReceipt(card,"✓ Рейс засчитан",bottom);
  }
  void DrawTrips(){
   var list=trips.Where(t=>t.session==session).ToList();

@@ -338,6 +338,7 @@ partial class Fish {
   busy=true;
   string stage="Поиск игры",size="—";
   bool noShot=false;
+  double catchBottom=0;
   Action roadUpdate=null,assist=null;
   try{
    var window=FindGame();
@@ -415,6 +416,7 @@ partial class Fish {
      if(item!=null){
       item.At=at;item.Shot=Path.Combine(folder,Guid.NewGuid()+".jpg");
       stage="Запись улова";
+      catchBottom=(double)r.Bottom/b.Height;
       Save(item);
       try{SaveShot(b,r,item.Shot);}
       catch(Exception shotError){noShot=true;ScanError("Снимок улова",size,shotError);}
@@ -448,7 +450,7 @@ partial class Fish {
    }
    missing=0;
    if(c==null){Get<System.Windows.Controls.TextBlock>(hud,"auto").Text="Не прочитано · "+Shortcut(0);return;}
-   if(current==null){catchAt=DateTime.UtcNow;if(mode!=3)Switch(0);current=c;Add(c);RebuildProfile();Refresh();if(mode==0)ShowReceipt(hud,CatchMessage(c));Get<System.Windows.Controls.TextBlock>(hud,"auto").Text=noShot?"Улов записан без снимка":"●  Автозапись включена";}
+   if(current==null){catchAt=DateTime.UtcNow;if(mode!=3)Switch(0);current=c;Add(c);RebuildProfile();Refresh();if(mode==0)ShowReceipt(hud,CatchMessage(c),catchBottom);Get<System.Windows.Controls.TextBlock>(hud,"auto").Text=noShot?"Улов записан без снимка":"●  Автозапись включена";}
   }catch(Exception ex){
    if(roadUpdate!=null)try{roadUpdate();}catch(Exception roadError){RoadTrace("Транспорт "+roadError.GetType().Name);}
    ScanError(stage,size,ex);
