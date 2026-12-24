@@ -780,6 +780,18 @@ partial class Fish {
      if(args.Length>1&&args[1]!="--updated")Probe(args[1]);
      var at=DateTime.UtcNow;
      Add(new Catch{At=at,Rate=2.21m,Grams=1000,Name="Токсичный окунь"});
+     catchAt=at;
+     if(!FocusFish(at.AddSeconds(150))||FocusFish(at.AddMinutes(4)))throw new Exception("Fishing focus timeout");
+     requested=true;
+     if(FocusFish(at))throw new Exception("Fishing shop override");
+     requested=false;catchAt=DateTime.MinValue;
+     using(var frame=new Bitmap(1920,1080)){
+      using(var g=Graphics.FromImage(frame)){
+       g.Clear(Color.Gray);
+       using(var ink=new SolidBrush(Color.FromArgb(18,18,18)))g.FillRectangle(ink,745,297,429,486);
+      }
+      if(Locate(frame,false,true)!=Locate(frame)||Locate(frame,false,true).IsEmpty)throw new Exception("Fishing center");
+     }
      if(Last.Duration(at)!="00:02:00"||Last.Sum(x=>x.Value)!=2210)throw new Exception("price");
      Add(new Catch{At=at.AddMinutes(59)});
      if(Last.Duration(at.AddMinutes(119))!="01:01:00")throw new Exception("duration");
@@ -938,7 +950,11 @@ partial class Fish {
     var timer=new DispatcherTimer{Interval=TimeSpan.FromSeconds(1)};
     timer.Tick+=delegate{HelperTick();driver.Expire(DateTime.UtcNow.Ticks);IdleTick();Refresh();};timer.Start();
     var scanner=new DispatcherTimer{Interval=TimeSpan.FromMilliseconds(450)};
-    scanner.Tick+=Scan;scanner.Start();
+    scanner.Tick+=delegate(object sender,EventArgs argsTick){
+     var interval=TimeSpan.FromMilliseconds(FocusFish(DateTime.UtcNow)?300:450);
+     if(scanner.Interval!=interval)scanner.Interval=interval;
+     Scan(sender,argsTick);
+    };scanner.Start();
     try{LoadDevice();StartExchange();}catch(Exception ex){MessageBox.Show("Не удалось загрузить код установки. "+ex.Message);}
     return RunTray(app,guard);
    }

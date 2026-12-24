@@ -119,7 +119,7 @@ partial class Fish {
   Action refresh=delegate{
    var h=FindGame();
    diag.Text=(h==IntPtr.Zero?"Игра не найдена":"Окно игры найдено")+"  ·  "+resolution+"\nКадр   "+Age(frameAt)+"     OCR RU   "+(Windows.Media.Ocr.OcrEngine.IsLanguageSupported(new Windows.Globalization.Language("ru-RU"))?"доступен":"не установлен")+
-    "\nЧат   "+Age(chatAt)+"     Улов   "+Age(catchAt)+"     Лавка   "+Age(shopAt)+"\n"+(driver==null?"":driver.Sensors)+"\nСайт   "+status+"\nПомощник   "+lastHelp;
+    "\nЧат   "+Age(chatAt)+"     Улов   "+Age(catchAt)+"     Лавка   "+Age(shopAt)+"\nУлов · "+fishTiming+"\n"+(driver==null?"":driver.Sensors)+"\nСайт   "+status+"\nПомощник   "+lastHelp;
    FieldOf(w,"zoneState").Text=(zone.SelectedIndex==0?draft.offers:zone.SelectedIndex==1?draft.hover:zone.SelectedIndex==2?draft.gauge:draft.chat)==null?"Авто":"Своя область";
   };
   var timer=new System.Windows.Threading.DispatcherTimer{Interval=TimeSpan.FromSeconds(1)};

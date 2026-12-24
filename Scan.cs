@@ -17,12 +17,32 @@ partial class Fish {
  }
 
  static OcrEngine engine;
+ [ThreadStatic] static bool cardOcr;
+ static bool directOcr=true;
+ static string ReadPixels(Bitmap crop,bool ordered){
+  var data=crop.LockBits(new Rectangle(0,0,crop.Width,crop.Height),ImageLockMode.ReadOnly,PixelFormat.Format32bppArgb);
+  byte[] bytes;
+  try{
+   bytes=new byte[checked(crop.Width*crop.Height*4)];
+   System.Runtime.InteropServices.Marshal.Copy(data.Scan0,bytes,0,bytes.Length);
+  }finally{crop.UnlockBits(data);}
+  IBuffer buffer;
+  using(var writer=new DataWriter()){writer.WriteBytes(bytes);buffer=writer.DetachBuffer();}
+  using(var pixels=SoftwareBitmap.CreateCopyFromBuffer(buffer,BitmapPixelFormat.Bgra8,crop.Width,crop.Height,BitmapAlphaMode.Ignore)){
+   var ocr=Wait(engine.RecognizeAsync(pixels));
+   return ordered?string.Join(" ",ocr.Lines.Where(l=>l.Words.Count>0).OrderBy(l=>l.Words[0].BoundingRect.Y).Select(l=>l.Text)):ocr.Text;
+  }
+ }
  internal static string Read(Bitmap image,Rectangle rect,int zoom=0,bool ordered=false){
   if(engine==null)engine=OcrEngine.TryCreateFromLanguage(new Language("ru-RU"));
   if(engine==null)throw new Exception("Установите распознавание текста Windows для русского языка");
   int factor=zoom>0?zoom:Math.Max(1,(int)Math.Round(2160.0/image.Height));
   using(var crop=new Bitmap(rect.Width*factor,rect.Height*factor,PixelFormat.Format32bppArgb)){
    using(var g=Graphics.FromImage(crop))g.DrawImage(image,new Rectangle(0,0,crop.Width,crop.Height),rect,GraphicsUnit.Pixel);
+   if(cardOcr&&directOcr){
+    try{return ReadPixels(crop,ordered);}
+    catch(Exception ex){directOcr=false;RoadTrace("OCR буфер · "+ex.GetType().Name);}
+   }
    using(var stream=new MemoryStream()){
     crop.Save(stream,ImageFormat.Bmp);stream.Position=0;
     using(var input=new InMemoryRandomAccessStream()){
@@ -46,13 +66,16 @@ partial class Fish {
   if(!loose)return (p&0xffffff)==0x121212;
   return Math.Abs((p&255)-18)<=6&&Math.Abs(((p>>8)&255)-18)<=6&&Math.Abs(((p>>16)&255)-18)<=6;
  }
- static unsafe Rectangle Locate(Bitmap b,bool loose){
+ static unsafe Rectangle Locate(Bitmap b,bool loose,bool center=false){
   var d=b.LockBits(new Rectangle(0,0,b.Width,b.Height),ImageLockMode.ReadOnly,PixelFormat.Format32bppArgb);
   try{
-   for(int y=2;y<b.Height;y+=6){
+   int leftLimit=center?Math.Max(0,b.Width/2-b.Height*2/5):0;
+   int rightLimit=b.Width-leftLimit;
+   int end=center?b.Height/2:b.Height;
+   for(int y=center?2+b.Height/60*6:2;y<end;y+=6){
     int* row=(int*)((byte*)d.Scan0+y*d.Stride);
-    int start=0;
-    for(int x=0;x<b.Width;x++){
+    int start=leftLimit;
+    for(int x=leftLimit;x<rightLimit;x++){
      if(Dark(row[x],loose))continue;
      int width=x-start;
      if(width>b.Height*.19&&width<b.Height*.75){
@@ -133,6 +156,10 @@ partial class Fish {
   }
  }
  static Catch ParseCard(Bitmap b,Rectangle r){
+  cardOcr=true;
+  try{return ParseCardFields(b,r);}finally{cardOcr=false;}
+ }
+ static Catch ParseCardFields(Bitmap b,Rectangle r){
   var fields=FindText(b,r);
   int textScale=Math.Max(1,Math.Min(6,1800/r.Width));
   if((fields[0].IsEmpty||!Clean(Read(b,fields[0],textScale)).Contains("поймали рыбу"))&&!Clean(Field(b,r,40,40,465,80)).Contains("поймали рыбу"))return null;
@@ -333,6 +360,11 @@ partial class Fish {
  static bool busy;
  static Catch current;
  static int missing;
+ static DateTime nextWideFish;
+ static string fishTiming="—";
+ static bool FocusFish(DateTime now){
+  return mode==0&&!waiting&&!requested&&now>=catchAt&&(now-catchAt).TotalMinutes<4&&Last.Live(now);
+ }
  static async void Scan(object sender,EventArgs e){
   if(clearing||busy||panel!=null)return;
   busy=true;
@@ -353,10 +385,14 @@ partial class Fish {
    bool received=false;
    Rectangle r=Rectangle.Empty;
    var at=DateTime.UtcNow;
+   var previousFrame=frameAt;
    string number=null;
    bool checkNumber=staticId==""&&at>=nextId;
 
    var previous=current;
+   bool focus=FocusFish(at);
+   var watch=System.Diagnostics.Stopwatch.StartNew();
+   long captured=0,located=0,parsed=0;
 
    int generation=scanGeneration;
    bool scanning=mode==4;
@@ -371,6 +407,7 @@ partial class Fish {
     stage="Захват кадра";
     using(var b=Capture(window)){
      if(b==null){RoadTrace("Нет нового кадра");return previous;}
+     captured=watch.ElapsedMilliseconds;
      received=true;frameAt=DateTime.UtcNow;size=resolution=b.Width+" × "+b.Height;
      stage="Проверка интерфейса";
      if(scanning){
@@ -381,7 +418,14 @@ partial class Fish {
      bool fishing=mode==0;
      if(fishing){
       stage="Поиск карточки улова";
-      r=Locate(b);
+      if(focus&&previous==null&&at<nextWideFish){
+       r=Locate(b,false,true);
+       if(r.IsEmpty)r=Locate(b,true,true);
+      }else{
+       r=Locate(b);
+       nextWideFish=at.AddSeconds(1.5);
+      }
+      located=watch.ElapsedMilliseconds;
       // Confirm dismissal on fresh frames without waiting for unrelated OCR.
       if(previous!=null){detectedPhone=Overlay.HasPhone(b);checkNumber=false;return previous;}
       if(!r.IsEmpty){
@@ -389,6 +433,12 @@ partial class Fish {
        if(detectedPhone.Value)return previous;
        stage="Распознавание улова";
        item=ParseCard(b,r);
+       parsed=watch.ElapsedMilliseconds;
+      }
+      if(focus&&item==null){
+       checkNumber=false;
+       if(!detectedPhone.HasValue)detectedPhone=Overlay.HasPhone(b);
+       return null;
       }
      }
      if(item==null){
@@ -410,7 +460,7 @@ partial class Fish {
       if(r.IsEmpty){if(roadUpdate==null&&found==null)roadUpdate=driver.CheckRoad(b,dark);return previous;}
       if(previous!=null){if(roadUpdate==null&&found==null)roadUpdate=driver.CheckRoad(b,dark);return previous;}
       stage="Распознавание улова";
-      if(!fishing)item=ParseCard(b,r);
+      if(!fishing){located=watch.ElapsedMilliseconds;item=ParseCard(b,r);parsed=watch.ElapsedMilliseconds;}
       if(roadUpdate==null&&item==null&&found==null)roadUpdate=driver.CheckRoad(b,dark);
      }else checkNumber=false;
      if(item!=null){
@@ -450,7 +500,10 @@ partial class Fish {
    }
    missing=0;
    if(c==null){Get<System.Windows.Controls.TextBlock>(hud,"auto").Text="Не прочитано · "+Shortcut(0);return;}
-   if(current==null){catchAt=DateTime.UtcNow;if(mode!=3)Switch(0);current=c;Add(c);RebuildProfile();Refresh();if(mode==0)ShowReceipt(hud,CatchMessage(c),catchBottom);Get<System.Windows.Controls.TextBlock>(hud,"auto").Text=noShot?"Улов записан без снимка":"●  Автозапись включена";}
+   if(current==null){
+    fishTiming=(focus?"Фокус":"Обычный")+" · кадр "+captured+" · поиск "+(located-captured)+" · OCR "+(parsed-located)+" · запись и обработка "+(watch.ElapsedMilliseconds-parsed)+" мс"+
+     (previousFrame==DateTime.MinValue?"":" · интервал кадров "+(frameAt-previousFrame).TotalMilliseconds.ToString("0")+" мс");
+    catchAt=DateTime.UtcNow;if(mode!=3)Switch(0);current=c;Add(c);RebuildProfile();Refresh();if(mode==0)ShowReceipt(hud,CatchMessage(c),catchBottom);Get<System.Windows.Controls.TextBlock>(hud,"auto").Text=noShot?"Улов записан без снимка":"●  Автозапись включена";}
   }catch(Exception ex){
    if(roadUpdate!=null)try{roadUpdate();}catch(Exception roadError){RoadTrace("Транспорт "+roadError.GetType().Name);}
    ScanError(stage,size,ex);
